@@ -8,5 +8,5 @@ pub fn render(s: &State, k: &Kit) -> El {
         .h_full()
         .center()
         .px(24.0)
-        .child(s.timeline.render())
+        .child(s.timeline.render(&s.timeline_vm))
 }

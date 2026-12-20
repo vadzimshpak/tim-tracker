@@ -1,41 +1,18 @@
-use std::ptr::addr_of_mut;
 use crate::State;
-use rune::{canvas, el, oklch, text, Color, El, Shape, TextStyle};
-use rune::popup::step;
-use rune_kit::Kit;
-use crate::components::tweaks::ElTweaks;
+use crate::view::components::tweaks::ElTweaks;
+use crate::viewmodel::timeline::TimelineViewModel;
+use rune::{Color, El, el, text};
 
-const LAST: i32 = 24 * 60 - 1;
 const HEIGHT: f32 = 172.0;
 
+#[derive(Default)]
 pub struct Timeline {
-    minute: i32,
-    remainder: f32,
-    first: i32,
     width: f32,
-    scale: f32,
-    scroll_speed: f32,
 }
 
-impl Default for Timeline {
-    fn default() -> Self {
-        Self {
-            minute: 12 * 60,
-            remainder: 0.0,
-            first: 0,
-            width: 0.0,
-            scale: 2.0,
-            scroll_speed: 5.0,
-        }
-    }
-}
-
-fn time(minute: i32) -> String {
-    format!("{:02}:{:02}", minute / 60, minute % 60)
-}
 
 impl Timeline {
-    pub fn render(&self) -> El {
+    pub fn render(&self, vm: &TimelineViewModel) -> El {
         el()
             .key("timeline-viewport")
             .w_full()
@@ -47,34 +24,22 @@ impl Timeline {
             .hit()
             .on_wheel(|s: &mut State, ev, tx| {
                 let delta = ev.ticks.unwrap_or(ev.dy / 10.);
-                s.timeline.scroll(delta);
+                s.timeline_vm.scroll(delta);
 
                 tx.instant();
                 true
             })
-            .child(self.render_scale())
+            .child(self.render_scale(vm))
     }
 
-    fn scroll(&mut self, delta: f32) {
-        self.remainder += delta * self.scroll_speed;
-
-        let steps = self.remainder.trunc() as i32;
-        self.remainder -= steps as f32;
-
-        let minutes = (120. * self.scale) as i32;
-        let max = (LAST - minutes).max(0);
-
-        self.minute = (self.minute + steps).clamp(0, max);
-    }
-
-    fn render_scale(&self) -> El {
+    fn render_scale(&self, vm: &TimelineViewModel) -> El {
         let mut scale = el()
             .key("timeline-scale")
             .w_full()
             .h(80.);
 
         let padding = 32.;
-        let minutes = (120. * self.scale) as i32; // Scaling
+        let minutes = vm.visible_minutes(); // Scaling
 
         if self.width <= padding * 2.0 {
             return scale;
@@ -84,7 +49,7 @@ impl Timeline {
 
         for i in 0..=minutes {
             let x = padding + i as f32 * step;
-            let minute = self.minute + i;
+            let minute = vm.start_minute() + i;
 
             // Calculate
             let (height, width, color) = match minute % 60 {
@@ -113,7 +78,7 @@ impl Timeline {
                         .center()
                         .scale(0.5 + 0.5 * multiplier)
                         .child(
-                            text(time(minute))
+                            text(self.time(minute))
                                 .color(Color::srgb(0xBBBBBB))
                         )
                 )
@@ -127,5 +92,9 @@ impl Timeline {
         let x = 2.0 * i as f32 / minutes as f32 - 1.0;
 
         1.0 - 0.7 * x.powi(2)
+    }
+    
+    fn time(&self, minute: i32) -> String {
+        format!("{:02}:{:02}", minute / 60, minute % 60)
     }
 }

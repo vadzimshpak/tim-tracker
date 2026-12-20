@@ -1,14 +1,19 @@
 #![forbid(unsafe_code)]
 
-mod view;
-pub mod components;
-pub mod pages;
 pub mod core;
+pub mod model;
+pub mod viewmodel;
+pub mod view;
+pub mod storage;
+
+use crate::core::storage::Storage;
+use crate::storage::memory::MemoryStorage;
+use crate::view::mainview;
+use crate::viewmodel::timeline::TimelineViewModel;
+use crate::view::components::timeline::Timeline;
 
 use rune::AppSpec;
-use rune_kit::shell::{
-    PaneState
-};
+use rune_kit::shell::PaneState;
 
 #[derive(Default, PartialEq, Clone)]
 pub enum Page {
@@ -19,11 +24,12 @@ pub enum Page {
     Settings
 }
 
-#[derive(Default)]
 pub struct State {
-    sidebar: PaneState,
     page: Page,
-    timeline: components::timeline::Timeline,
+    sidebar: PaneState,
+    timeline: Timeline,
+    timeline_vm: TimelineViewModel,
+    storage: Box<dyn Storage>
 }
 
 fn init() -> State {
@@ -32,6 +38,8 @@ fn init() -> State {
             .range(180.0, 400.0),
         page: Page::Dashboard,
         timeline: Default::default(),
+        timeline_vm: Default::default(),
+        storage: Box::new(MemoryStorage::new())
     }
 }
 
@@ -41,7 +49,7 @@ fn main() {
             "TiM",
             (1000., 600.),
             init,
-            view::view,
+            mainview::view,
         )
     ).run()
 }
