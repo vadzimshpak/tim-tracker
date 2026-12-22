@@ -2,7 +2,7 @@ use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::TaskId;
-use crate::model::worktime::{WorkTime, WorkTimeError};
+use crate::model::worktime::{TaskSnapshot, WorkTime, WorkTimeError};
 use chrono::{DateTime, Local, NaiveDate};
 
 #[derive(Debug)]
@@ -61,15 +61,21 @@ impl TodayViewModel {
         if self.is_timer_running() {
             return self.stop_timer(storage, now);
         }
-        if let Some(id) = selected_task {
+        let snapshot = if let Some(id) = selected_task {
             let task = storage
                 .task(id)
                 .ok_or(TimerError::Storage(StorageError::MissingTask(id)))?;
             if task.completed {
                 return Err(TimerError::Storage(StorageError::CompletedTask(id)));
             }
-        }
-        Self::start_period(storage, selected_task, now);
+            let hourly_rate = storage.task_params(id).copied().ok_or(TimerError::Storage(
+                StorageError::MissingProject(task.project_id),
+            ))?;
+            Some(TaskSnapshot { id, hourly_rate })
+        } else {
+            None
+        };
+        Self::start_period(storage, snapshot, now);
         self.timer = Some(Timer {
             started: now,
             last_tick: now,
@@ -91,7 +97,7 @@ impl TodayViewModel {
         Ok(())
     }
 
-    fn start_period(storage: &mut dyn Storage, task: Option<TaskId>, at: DateTime<Local>) {
+    fn start_period(storage: &mut dyn Storage, task: Option<TaskSnapshot>, at: DateTime<Local>) {
         let date = at.date_naive();
         storage
             .day_mut(date)
@@ -102,7 +108,7 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         date: NaiveDate,
         at: DateTime<Local>,
-    ) -> Result<Option<TaskId>, TimerError> {
+    ) -> Result<Option<TaskSnapshot>, TimerError> {
         storage
             .day_mut(date)
             .end_active(at.to_utc())
@@ -149,8 +155,64 @@ fn start_of_day(date: NaiveDate) -> Option<DateTime<Local>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::workspace::{
+        Currency, ItemId, ParamOverride, ProjectId, WorkspaceId, WorkspaceParams,
+    };
     use crate::storage::memory::MemoryStorage;
+    use crate::viewmodel::projects::ProjectLevel;
     use chrono::{Duration, TimeZone};
+
+    fn storage_with_task() -> MemoryStorage {
+        let mut storage = MemoryStorage::new();
+        for level in [
+            ProjectLevel::Workspaces,
+            ProjectLevel::Projects(WorkspaceId(1)),
+            ProjectLevel::Tasks(ProjectId(1)),
+        ] {
+            level.add(&mut storage).unwrap();
+        }
+        storage
+    }
+
+    #[test]
+    fn inherited_rate_and_currency_are_fixed_at_start() {
+        let mut vm = TodayViewModel::default();
+        let mut storage = storage_with_task();
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let task = Some(TaskId(1));
+        vm.toggle_timer(&mut storage, task, start).unwrap();
+        let new_rate = WorkspaceParams::new(42.5, Currency::Eur);
+        storage
+            .set_params(
+                ItemId::Workspace(WorkspaceId(1)),
+                ParamOverride::Custom(new_rate),
+            )
+            .unwrap();
+
+        let live = vm
+            .entries
+            .entries_at(&storage, start + Duration::minutes(15))
+            .next()
+            .unwrap();
+        assert_eq!(live.parents, Some(["Workspace 1", "Project 1"]));
+        assert_eq!(live.title, "Task 1");
+        assert_eq!(live.hourly_rate, WorkspaceParams::new(20., Currency::Usd));
+        assert_eq!(live.earnings, 5.);
+        vm.stop_timer(&mut storage, start + Duration::minutes(30))
+            .unwrap();
+        vm.toggle_timer(&mut storage, task, start + Duration::hours(1))
+            .unwrap();
+
+        let mut entries = vm
+            .entries
+            .entries_at(&storage, start + Duration::minutes(90));
+        let stopped = entries.next().unwrap();
+        assert_eq!(stopped.hourly_rate, WorkspaceParams::default());
+        assert_eq!(stopped.earnings, 10.);
+        let restarted = entries.next().unwrap();
+        assert_eq!(restarted.hourly_rate, new_rate);
+        assert_eq!(restarted.earnings, 21.25);
+    }
 
     #[test]
     fn timer_without_task_follows_clock_and_creates_no_workspace() {
@@ -163,6 +225,15 @@ mod tests {
         vm.follow_clock(&mut storage, start + Duration::minutes(1))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
+        let entry = vm
+            .entries
+            .entries_at(&storage, start + Duration::minutes(1))
+            .next()
+            .unwrap();
+        assert_eq!(entry.title, "No task");
+        assert_eq!(entry.parents, None);
+        assert_eq!(entry.hourly_rate, WorkspaceParams::new(0., Currency::Usd));
+        assert_eq!(entry.earnings, 0.);
         let stop = start + Duration::minutes(2);
         vm.toggle_timer(&mut storage, None, stop).unwrap();
         assert!(storage.workspaces().is_empty());
@@ -181,17 +252,28 @@ mod tests {
     #[test]
     fn late_tick_splits_periods_at_every_local_midnight() {
         let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::new();
+        let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 12, 31, 23, 58, 0).unwrap();
         let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
         let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
         let now = next + Duration::minutes(3);
-        vm.toggle_timer(&mut storage, None, start).unwrap();
+        vm.toggle_timer(&mut storage, Some(TaskId(1)), start)
+            .unwrap();
+        storage
+            .set_params(
+                ItemId::Task(TaskId(1)),
+                ParamOverride::Custom(WorkspaceParams::new(12., Currency::Gbp)),
+            )
+            .unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         let first = &storage.day(start.date_naive()).unwrap().work_times()[0];
         let middle = &storage.day(midnight.date_naive()).unwrap().work_times()[0];
         let current = storage.day(next.date_naive()).unwrap().work_times();
+        for period in [first, middle, &current[0]] {
+            assert_eq!(period.task_id(), Some(TaskId(1)));
+            assert_eq!(period.hourly_rate(), WorkspaceParams::default());
+        }
         assert_eq!(first.ended_at(), Some(midnight.to_utc()));
         assert_eq!(middle.started_at(), midnight.to_utc());
         assert_eq!(middle.ended_at(), Some(next.to_utc()));

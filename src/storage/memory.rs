@@ -170,7 +170,7 @@ impl Storage for MemoryStorage {
 mod tests {
     use super::*;
     use crate::model::workspace::{Currency, ParamOverride, WorkspaceParams};
-    use crate::model::worktime::WorkTime;
+    use crate::model::worktime::{TaskSnapshot, WorkTime};
     use crate::viewmodel::today::TimelineEntriesViewModel;
     use chrono::Local;
 
@@ -178,6 +178,13 @@ mod tests {
     const PROJECT: ProjectId = ProjectId(2);
     const FIRST: TaskId = TaskId(3);
     const SECOND: TaskId = TaskId(4);
+
+    fn snapshot(id: TaskId) -> TaskSnapshot {
+        TaskSnapshot {
+            id,
+            hourly_rate: WorkspaceParams::new(10., Currency::Usd),
+        }
+    }
 
     fn project() -> Project {
         Project {
@@ -283,7 +290,7 @@ mod tests {
         storage.save_task(task(FIRST, "Review")).unwrap();
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(FIRST)));
+            .add_work_time(WorkTime::start(Some(snapshot(FIRST))));
         storage.complete_task(FIRST).unwrap();
         let period = &storage.today().unwrap().work_times()[0];
         let archived = period.task_id().and_then(|id| storage.task(id)).unwrap();
@@ -397,10 +404,10 @@ mod tests {
         storage.save_task(task(FIRST, "Original")).unwrap();
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(FIRST)));
+            .add_work_time(WorkTime::start(Some(snapshot(FIRST))));
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(FIRST)));
+            .add_work_time(WorkTime::start(Some(snapshot(FIRST))));
         storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
             TimelineEntriesViewModel
@@ -421,7 +428,7 @@ mod tests {
         let mut storage = MemoryStorage::new();
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(FIRST)));
+            .add_work_time(WorkTime::start(Some(snapshot(FIRST))));
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
@@ -477,16 +484,16 @@ mod tests {
             .to_utc();
         storage
             .day_mut(yesterday)
-            .add_work_time(WorkTime::start_at(Some(SECOND), yesterday_noon));
+            .add_work_time(WorkTime::start_at(Some(snapshot(SECOND)), yesterday_noon));
         assert!(storage.today().is_none());
 
         let store: &mut dyn Storage = &mut storage;
         store
             .today_mut()
-            .add_work_time(WorkTime::start(Some(FIRST)));
+            .add_work_time(WorkTime::start(Some(snapshot(FIRST))));
         store
             .today_mut()
-            .add_work_time(WorkTime::start(Some(SECOND)));
+            .add_work_time(WorkTime::start(Some(snapshot(SECOND))));
         assert_eq!(store.today().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel

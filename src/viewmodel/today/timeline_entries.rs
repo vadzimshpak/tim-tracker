@@ -1,4 +1,5 @@
 use crate::core::storage::Storage;
+use crate::model::workspace::WorkspaceParams;
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]
@@ -11,6 +12,8 @@ pub struct TimelineEntry<'a> {
     pub end: NaiveTime,
     pub running: bool,
     pub duration: Duration,
+    pub hourly_rate: WorkspaceParams,
+    pub earnings: f64,
 }
 
 impl TimelineEntriesViewModel {
@@ -41,6 +44,8 @@ impl TimelineEntriesViewModel {
                         .time(),
                     running: period.is_running(),
                     duration: period.duration_at(now.to_utc()),
+                    hourly_rate: period.hourly_rate(),
+                    earnings: period.earnings_at(now.to_utc()),
                 }
             })
     }

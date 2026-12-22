@@ -1,3 +1,4 @@
+use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
@@ -66,13 +67,33 @@ impl TimelineEntries {
             )
     }
 
+    fn render_amounts(entry: &TimelineEntry<'_>, color: Color) -> El {
+        let rate = hourly_rate::label(&entry.hourly_rate);
+        let earned = format!(
+            "{} {:.2}",
+            entry.hourly_rate.currency().symbol(),
+            entry.earnings
+        );
+        row()
+            .w_full()
+            .items_center()
+            .justify_end()
+            .gap(16.)
+            .child(
+                text(rate)
+                    .color(color.alpha(0.8))
+                    .font(TextStyle::new(12., 400.))
+                    .truncate_fade(),
+            )
+            .child(
+                TimeDisplay::render(earned, hourly_rate::color())
+                    .font(TextStyle::new(14., 600.))
+                    .truncate_fade(),
+            )
+    }
+
     fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
         let color = Color::srgb(0xE8EAED);
-        let range = format!(
-            "{} \u{2013} {}",
-            entry.start.format("%H:%M:%S"),
-            entry.end.format("%H:%M:%S")
-        );
         row()
             .w_full()
             .radius(6.0)
@@ -82,6 +103,25 @@ impl TimelineEntries {
             .items_center()
             .gap(16.0)
             .child(Self::render_path(entry, color))
+            .child(
+                col()
+                    .w(278.)
+                    .gap(4.)
+                    .child(Self::render_time(entry, color))
+                    .child(Self::render_amounts(entry, color)),
+            )
+    }
+
+    fn render_time(entry: &TimelineEntry<'_>, color: Color) -> El {
+        let range = format!(
+            "{} \u{2013} {}",
+            entry.start.format("%H:%M:%S"),
+            entry.end.format("%H:%M:%S")
+        );
+        row()
+            .w_full()
+            .items_center()
+            .gap(16.)
             .child(
                 el().w(178.0)
                     .center()

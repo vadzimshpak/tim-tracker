@@ -1,4 +1,4 @@
-use crate::model::workspace::TaskId;
+use crate::model::workspace::{Currency, TaskId, WorkspaceParams};
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -8,8 +8,14 @@ pub enum WorkTimeError {
     EndBeforeStart,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TaskSnapshot {
+    pub id: TaskId,
+    pub hourly_rate: WorkspaceParams,
+}
+
 pub struct WorkTime {
-    task_id: Option<TaskId>,
+    task: Option<TaskSnapshot>,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
 }
@@ -19,20 +25,32 @@ pub struct WorkTime {
     reason = "The timer supplies its own timestamps instead of using the clock helpers"
 )]
 impl WorkTime {
-    pub fn start(task_id: Option<TaskId>) -> Self {
-        Self::start_at(task_id, Utc::now())
+    pub fn start(task: Option<TaskSnapshot>) -> Self {
+        Self::start_at(task, Utc::now())
     }
 
-    pub fn start_at(task_id: Option<TaskId>, started_at: DateTime<Utc>) -> Self {
+    pub fn start_at(task: Option<TaskSnapshot>, started_at: DateTime<Utc>) -> Self {
         Self {
-            task_id,
+            task,
             started_at,
             ended_at: None,
         }
     }
 
     pub fn task_id(&self) -> Option<TaskId> {
-        self.task_id
+        self.task.map(|task| task.id)
+    }
+
+    pub fn hourly_rate(&self) -> WorkspaceParams {
+        self.task
+            .map_or(WorkspaceParams::new(0.0, Currency::Usd), |task| {
+                task.hourly_rate
+            })
+    }
+
+    pub fn earnings_at(&self, now: DateTime<Utc>) -> f64 {
+        let hours = self.duration_at(now).as_seconds_f64() / 3600.0;
+        self.hourly_rate().rate() * hours
     }
 
     pub fn started_at(&self) -> DateTime<Utc> {
@@ -117,7 +135,7 @@ impl WorkDay {
         self.work_times.push(work_time);
     }
 
-    pub fn end_active(&mut self, at: DateTime<Utc>) -> Result<Option<TaskId>, WorkTimeError> {
+    pub fn end_active(&mut self, at: DateTime<Utc>) -> Result<Option<TaskSnapshot>, WorkTimeError> {
         let period = self
             .work_times
             .iter_mut()
@@ -125,7 +143,7 @@ impl WorkDay {
             .find(|p| p.is_running())
             .ok_or(WorkTimeError::NotRunning)?;
         period.end_at(at)?;
-        Ok(period.task_id())
+        Ok(period.task)
     }
 }
 
@@ -141,7 +159,7 @@ mod tests {
     #[test]
     fn running_period_tracks_elapsed_time() {
         let start = start_time();
-        let period = WorkTime::start_at(Some(TaskId(1)), start);
+        let period = WorkTime::start_at(None, start);
         assert!(period.is_running());
         assert_eq!(period.started_at(), start);
         assert_eq!(
@@ -153,7 +171,7 @@ mod tests {
     #[test]
     fn invalid_end_leaves_period_running() {
         let start = start_time();
-        let mut period = WorkTime::start_at(Some(TaskId(1)), start);
+        let mut period = WorkTime::start_at(None, start);
         let earlier = start - Duration::seconds(1);
         assert_eq!(period.end_at(earlier), Err(WorkTimeError::EndBeforeStart));
         assert!(period.is_running());
@@ -164,7 +182,7 @@ mod tests {
     #[test]
     fn repeated_end_preserves_original_timestamp() {
         let start = start_time();
-        let mut period = WorkTime::start_at(Some(TaskId(1)), start);
+        let mut period = WorkTime::start_at(None, start);
         let end = start + Duration::minutes(5);
         period.end_at(end).unwrap();
         assert_eq!(
@@ -176,7 +194,7 @@ mod tests {
 
     #[test]
     fn finished_period_keeps_duration_across_midnight() {
-        let mut period = WorkTime::start_at(Some(TaskId(1)), start_time());
+        let mut period = WorkTime::start_at(None, start_time());
         period
             .end_at(Utc.with_ymd_and_hms(2027, 1, 1, 0, 10, 0).unwrap())
             .unwrap();
