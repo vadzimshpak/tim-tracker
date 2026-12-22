@@ -1,5 +1,5 @@
 use crate::state::State;
-use crate::view::components::{content, sidebar, workspace_path};
+use crate::view::layout::{content, sidebar, workspace_path};
 use rune::{Cx, El};
 use rune_kit::shell::Toolbar;
 use rune_kit::{Kit, SplitView};

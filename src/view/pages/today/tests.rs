@@ -1,30 +1,5 @@
-use crate::core::storage::Storage;
-#[cfg(test)]
 use crate::state::State;
-use crate::view::components::spacer::Spacer;
-use crate::view::components::timeline::Timeline;
-use crate::view::components::timeline_entries::TimelineEntries;
-use crate::view::components::today_header::TodayHeader;
-#[cfg(test)]
 use crate::view::navigation::Page;
-use crate::viewmodel::today::TodayViewModel;
-use rune::{El, col};
-use rune_kit::Kit;
-
-pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
-    let now = vm.last_tick().unwrap_or_else(chrono::Local::now);
-    let entries: Vec<_> = vm.entries.entries_at(storage, now).collect();
-    col()
-        .w_full()
-        .h_full()
-        .px(24.0)
-        .padding(8.)
-        .child(TodayHeader::render(now.date_naive(), vm.elapsed(), k))
-        .child(Spacer::render(12.0))
-        .child(Timeline::render(&vm.timeline, &entries))
-        .child(Spacer::render(12.0))
-        .child(TimelineEntries::render(&entries))
-}
 
 #[test]
 fn starting_timer_reveals_the_new_period_in_a_long_list() {

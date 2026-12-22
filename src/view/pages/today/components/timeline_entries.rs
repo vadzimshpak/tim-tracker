@@ -1,7 +1,7 @@
-use super::time_display::TimeDisplay;
+use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
-use crate::viewmodel::timeline_entries::TimelineEntry;
+use crate::viewmodel::today::TimelineEntry;
 use rune::{Color, El, ScrollSpec, col, el, row, text};
 
 const HEIGHT: f32 = 300.0;

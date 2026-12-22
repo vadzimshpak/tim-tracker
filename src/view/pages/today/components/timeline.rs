@@ -1,11 +1,11 @@
-use super::time_display::TimeDisplay;
 use crate::state::State;
+use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 #[cfg(test)]
 use crate::view::navigation::Page;
 use crate::view::theme::period_color;
-use crate::viewmodel::timeline::TimelineViewModel;
-use crate::viewmodel::timeline_entries::TimelineEntry;
+use crate::viewmodel::today::TimelineEntry;
+use crate::viewmodel::today::TimelineViewModel;
 use chrono::Timelike;
 use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el};
 

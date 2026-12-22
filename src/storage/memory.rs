@@ -91,7 +91,7 @@ mod tests {
     use super::*;
     use crate::model::workspace::{Currency, ParamOverride, WorkspaceParams};
     use crate::model::worktime::WorkTime;
-    use crate::viewmodel::timeline_entries::TimelineEntriesViewModel;
+    use crate::viewmodel::today::TimelineEntriesViewModel;
     use chrono::Local;
 
     const WORKSPACE: WorkspaceId = WorkspaceId(1);

@@ -1,6 +1,6 @@
-use super::time_display::TimeDisplay;
 use super::timeline_entries::TimelineEntries;
 use crate::state::State;
+use crate::view::components::time_display::TimeDisplay;
 use crate::view::timer;
 use chrono::{Duration, Local, NaiveDate};
 use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};
@@ -18,9 +18,9 @@ static STOP: Icon = Icon {
     body: r#"<rect x="2" y="2" width="12" height="12" rx="1.5" fill="currentColor"/>"#,
 };
 
-pub struct TodayHeader;
+pub struct Header;
 
-impl TodayHeader {
+impl Header {
     pub fn render(date: NaiveDate, elapsed: Option<Duration>, k: &Kit) -> El {
         row()
             .w_full()
