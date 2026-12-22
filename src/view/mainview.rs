@@ -6,7 +6,7 @@ use rune_kit::{Kit, SplitView};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
-    let path = s.today.timer_path(s.storage.as_ref());
+    let path = s.storage.task_path(s.selected_task);
 
     SplitView::new(content::render(s, &k))
         .sidebar(
@@ -41,7 +41,7 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
 
     rt.update(|s, tx| {
         s.today
-            .toggle_timer(s.storage.as_mut(), chrono::Local::now())
+            .toggle_timer(s.storage.as_mut(), s.selected_task, chrono::Local::now())
             .unwrap();
         let task_id = s.storage.today().unwrap().work_times()[0].task_id();
         let project_id = s.storage.task(task_id).unwrap().project_id;

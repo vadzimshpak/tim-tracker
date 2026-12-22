@@ -63,7 +63,7 @@ fn tasks(s: &State, id: ProjectId, k: &Kit) -> El {
     tasks.sort_unstable_by_key(|t| t.id.0);
     let rows = tasks
         .into_iter()
-        .map(|task| task_row::render(task, s.rename.as_ref(), k));
+        .map(|task| task_row::render(task, task.id == s.selected_task, s.rename.as_ref(), k));
     col()
         .w_full()
         .gap(8.)

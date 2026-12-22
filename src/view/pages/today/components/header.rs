@@ -76,7 +76,10 @@ impl Header {
 
     fn toggle_timer(s: &mut State, tx: &mut rune::Tx) {
         let now = Local::now();
-        if let Err(error) = s.today.toggle_timer(s.storage.as_mut(), now) {
+        if let Err(error) = s
+            .today
+            .toggle_timer(s.storage.as_mut(), s.selected_task, now)
+        {
             eprintln!("Timer toggle failed: {error:?}");
             return;
         }

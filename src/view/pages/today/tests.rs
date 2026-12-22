@@ -13,11 +13,11 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     for _ in 0..12 {
         state
             .today
-            .toggle_timer(state.storage.as_mut(), now)
+            .toggle_timer(state.storage.as_mut(), state.selected_task, now)
             .unwrap();
         state
             .today
-            .toggle_timer(state.storage.as_mut(), now)
+            .toggle_timer(state.storage.as_mut(), state.selected_task, now)
             .unwrap();
     }
     let mut rt = Runtime::new(
@@ -68,7 +68,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     assert!(active.is_running());
     assert_eq!(
         rt.state.storage.task(active.task_id()).unwrap().title,
-        "Без задачи"
+        "Unassigned"
     );
     let selected = rt.state.today.timeline.selected_minute();
     let wheel = WheelEvent::new(0., 48.)

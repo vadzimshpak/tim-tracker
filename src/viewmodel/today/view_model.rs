@@ -7,9 +7,6 @@ use crate::model::workspace::{
 use crate::model::worktime::{WorkTime, WorkTimeError};
 use chrono::{DateTime, Local, NaiveDate};
 
-// Reserve zero for the built-in task until the user can choose a project.
-const TIMER_TASK: TaskId = TaskId(0);
-
 #[derive(Debug)]
 #[expect(
     dead_code,
@@ -34,13 +31,6 @@ pub struct TodayViewModel {
 }
 
 impl TodayViewModel {
-    pub fn timer_path<'a>(&self, storage: &'a dyn Storage) -> Option<[&'a str; 3]> {
-        let task = storage.task(TIMER_TASK)?;
-        let project = storage.project(task.project_id)?;
-        let workspace = storage.workspace(project.workspace_id)?;
-        Some([&workspace.title, &project.title, &task.title])
-    }
-
     pub fn is_timer_running(&self) -> bool {
         self.timer.is_some()
     }
@@ -58,6 +48,7 @@ impl TodayViewModel {
     pub fn toggle_timer(
         &mut self,
         storage: &mut dyn Storage,
+        selected_task: TaskId,
         now: DateTime<Local>,
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
@@ -65,8 +56,14 @@ impl TodayViewModel {
             Self::end_period(storage, now.date_naive(), now)?;
             self.timer = None;
         } else {
-            ensure_timer_task(storage).map_err(TimerError::Storage)?;
-            Self::start_period(storage, TIMER_TASK, now);
+            if selected_task == TaskId::UNASSIGNED {
+                ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
+            } else if storage.task(selected_task).is_none() {
+                return Err(TimerError::Storage(StorageError::MissingTask(
+                    selected_task,
+                )));
+            }
+            Self::start_period(storage, selected_task, now);
             self.timer = Some(Timer {
                 started: now,
                 last_tick: now,
@@ -131,8 +128,8 @@ fn start_of_day(date: NaiveDate) -> Option<DateTime<Local>> {
     })
 }
 
-fn ensure_timer_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
-    if storage.task(TIMER_TASK).is_some() {
+fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
+    if storage.task(TaskId::UNASSIGNED).is_some() {
         return Ok(());
     }
     let workspace_id = WorkspaceId(0);
@@ -153,9 +150,9 @@ fn ensure_timer_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
         })?;
     }
     storage.save_task(Task {
-        id: TIMER_TASK,
+        id: TaskId::UNASSIGNED,
         project_id,
-        title: "Без задачи".into(),
+        title: "Unassigned".into(),
         description: String::new(),
         params: Default::default(),
     })
@@ -172,27 +169,33 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
-        assert_eq!(vm.timer_path(&storage), None);
-        vm.toggle_timer(&mut storage, start).unwrap();
+        assert_eq!(storage.task_path(TaskId::UNASSIGNED), None);
+        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, start)
+            .unwrap();
         assert_eq!(
-            vm.timer_path(&storage),
-            Some(["Default", "Default", "Без задачи"])
+            storage.task_path(TaskId::UNASSIGNED),
+            Some(["Default", "Default", "Unassigned"])
         );
         assert_eq!(vm.timeline.selected_minute(), 555);
         vm.follow_clock(&mut storage, start + Duration::minutes(1))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
         let stop = start + Duration::minutes(2);
-        vm.toggle_timer(&mut storage, stop).unwrap();
+        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, stop)
+            .unwrap();
         assert_eq!(
-            vm.timer_path(&storage),
-            Some(["Default", "Default", "Без задачи"])
+            storage.task_path(TaskId::UNASSIGNED),
+            Some(["Default", "Default", "Unassigned"])
         );
         vm.follow_clock(&mut storage, stop + Duration::minutes(5))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 557);
-        vm.toggle_timer(&mut storage, stop + Duration::minutes(6))
-            .unwrap();
+        vm.toggle_timer(
+            &mut storage,
+            TaskId::UNASSIGNED,
+            stop + Duration::minutes(6),
+        )
+        .unwrap();
         let periods = storage.day(start.date_naive()).unwrap().work_times();
         assert_eq!(periods.len(), 2);
         assert_eq!(periods[0].duration(), Duration::minutes(2));
@@ -208,7 +211,8 @@ mod tests {
         let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
         let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
         let now = next + Duration::minutes(3);
-        vm.toggle_timer(&mut storage, start).unwrap();
+        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, start)
+            .unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         let first = &storage.day(start.date_naive()).unwrap().work_times()[0];
@@ -222,7 +226,8 @@ mod tests {
         assert!(current[0].is_running());
         assert_eq!(vm.timeline.selected_minute(), 3);
         assert_eq!(vm.elapsed(), Some(now - start));
-        vm.toggle_timer(&mut storage, now).unwrap();
+        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, now)
+            .unwrap();
         assert_eq!(
             storage.day(next.date_naive()).unwrap().work_times()[0].duration(),
             Duration::minutes(3)

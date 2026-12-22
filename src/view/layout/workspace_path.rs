@@ -2,7 +2,7 @@ use rune::{El, row, text};
 use rune_kit::Kit;
 
 pub fn render(path: Option<[&str; 3]>, k: &Kit) -> El {
-    let [workspace, project, task] = path.unwrap_or(["Воркспейс", "Проект", "Задача"]);
+    let [workspace, project, task] = path.unwrap_or(["Workspace", "Project", "Task"]);
     let separator = || text("›").color(k.c.text_muted);
     row()
         .key("workspace-path")

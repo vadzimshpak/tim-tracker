@@ -83,7 +83,7 @@ mod tests {
         let mut storage = MemoryStorage::default();
         let mut today = TodayViewModel::default();
         today
-            .toggle_timer(&mut storage, chrono::Local::now())
+            .toggle_timer(&mut storage, TaskId::UNASSIGNED, chrono::Local::now())
             .unwrap();
         for n in 1..=2 {
             ProjectLevel::Workspaces.add(&mut storage).unwrap();
@@ -102,8 +102,8 @@ mod tests {
         assert_eq!(storage.task(TaskId(3)).unwrap().title, "Task 2");
         assert_eq!(storage.workspaces().len(), 3);
         assert_eq!(
-            today.timer_path(&storage),
-            Some(["Default", "Default", "Без задачи"])
+            storage.task_path(TaskId::UNASSIGNED),
+            Some(["Default", "Default", "Unassigned"])
         );
     }
 }

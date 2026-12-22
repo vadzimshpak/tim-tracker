@@ -118,6 +118,7 @@ fn pencil_edits_names_in_place_without_opening_cards() {
     assert_eq!(store.workspace(WorkspaceId(1)).unwrap().title, "Acme Labs");
     assert_eq!(store.project(ProjectId(1)).unwrap().title, "Alpha");
     assert_eq!(store.task(TaskId(1)).unwrap().title, "Design");
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
 }
 
 #[test]
@@ -157,4 +158,53 @@ fn leaving_projects_discards_an_unconfirmed_edit() {
         rt.state.storage.workspace(WorkspaceId(1)).unwrap().title,
         "Workspace 1"
     );
+}
+
+#[test]
+fn task_selection_updates_the_path_and_only_affects_the_next_start() {
+    use crate::model::workspace::TaskId;
+    let mut rt = projects_page();
+    let mut time = 0.1;
+    let mut click = |rt: &mut Runtime<State>, key: &str| {
+        time += 0.2;
+        rt.click(key);
+        rt.frame(time);
+    };
+    for key in [
+        "add-workspace",
+        "workspace-1",
+        "add-project",
+        "project-1",
+        "add-task",
+        "add-task",
+        "task-1",
+    ] {
+        click(&mut rt, key);
+    }
+    assert_eq!(rt.state.selected_task, TaskId(1));
+    assert_eq!(
+        rt.state.storage.task_path(rt.state.selected_task),
+        Some(["Workspace 1", "Project 1", "Task 1"])
+    );
+    for key in ["today", "timeline-play", "projects", "task-2"] {
+        click(&mut rt, key);
+    }
+    assert_eq!(rt.state.selected_task, TaskId(2));
+    assert_eq!(
+        rt.state.storage.task_path(rt.state.selected_task),
+        Some(["Workspace 1", "Project 1", "Task 2"])
+    );
+    let active = &rt.state.storage.today().unwrap().work_times()[0];
+    assert!(active.is_running());
+    assert_eq!(active.task_id(), TaskId(1));
+    for key in ["today", "timeline-play", "timeline-play"] {
+        click(&mut rt, key);
+    }
+    let periods = rt.state.storage.today().unwrap().work_times();
+    assert_eq!(periods.len(), 2);
+    assert!(!periods[0].is_running());
+    assert_eq!(periods[0].task_id(), TaskId(1));
+    assert_eq!(periods[1].task_id(), TaskId(2));
+    assert!(periods[1].is_running());
+    assert!(rt.state.storage.task(TaskId::UNASSIGNED).is_none());
 }

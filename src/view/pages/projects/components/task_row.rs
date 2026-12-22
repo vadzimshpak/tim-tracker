@@ -1,13 +1,29 @@
 use super::rename;
 use crate::model::workspace::{ItemId, Task};
-use crate::state::RenameDraft;
-use rune::{El, icon, row};
+use crate::state::{RenameDraft, State};
+use rune::{Cursor, El, Tx, icon, row};
 use rune_kit::{Kit, glyphs};
 
-pub fn render(task: &Task, draft: Option<&RenameDraft>, k: &Kit) -> El {
+pub fn render(task: &Task, selected: bool, draft: Option<&RenameDraft>, k: &Kit) -> El {
     let item = ItemId::Task(task.id);
     let title = rename::Title::new(item, &task.title, draft);
-    row()
+    let id = task.id;
+    let (glyph, color, background, border) = if selected {
+        (
+            &glyphs::CIRCLE_CHECK,
+            k.c.text_accent,
+            k.c.bg_accent.alpha(0.12),
+            k.c.border_focus,
+        )
+    } else {
+        (
+            &glyphs::FILE_TEXT,
+            k.c.text_muted,
+            k.c.surface_raised,
+            k.c.border_muted,
+        )
+    };
+    let row = row()
         .key(format!("task-{}", task.id.0))
         .w_full()
         .h(48.)
@@ -15,9 +31,20 @@ pub fn render(task: &Task, draft: Option<&RenameDraft>, k: &Kit) -> El {
         .gap(12.)
         .px(16.)
         .radius(8.)
-        .fill(k.c.surface_raised)
-        .border(1., k.c.border_muted)
-        .child(icon(&glyphs::FILE_TEXT, 16.).color(k.c.text_muted))
+        .fill(background)
+        .border(1., border)
+        .child(icon(glyph, 16.).color(color))
         .child(title.render(k.ty.body, k).grow(1.).min_w(0.))
-        .children(title.button(k))
+        .children(title.button(k));
+    if title.is_editing() {
+        return row;
+    }
+    row.cursor(Cursor::Pointer)
+        .role("option")
+        .a11y_selected(selected)
+        .hover(k.c.surface_hover)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            s.selected_task = id;
+            tx.instant();
+        })
 }

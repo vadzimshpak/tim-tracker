@@ -31,6 +31,13 @@ pub trait Storage {
     fn project(&self, id: ProjectId) -> Option<&Project>;
     fn task(&self, id: TaskId) -> Option<&Task>;
 
+    fn task_path(&self, id: TaskId) -> Option<[&str; 3]> {
+        let task = self.task(id)?;
+        let project = self.project(task.project_id)?;
+        let workspace = self.workspace(project.workspace_id)?;
+        Some([&workspace.title, &project.title, &task.title])
+    }
+
     // Collection order is unspecified. Unknown parents yield empty collections.
     fn workspaces(&self) -> Vec<&Workspace>;
     fn projects_by_workspace(&self, id: WorkspaceId) -> Vec<&Project>;
