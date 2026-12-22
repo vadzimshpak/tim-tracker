@@ -2,38 +2,19 @@
 
 pub mod core;
 pub mod model;
+mod state;
 pub mod storage;
 pub mod view;
 pub mod viewmodel;
 
-use crate::core::storage::Storage;
-use crate::storage::memory::MemoryStorage;
 use crate::view::mainview;
-use crate::view::navigation::Page;
-use crate::viewmodel::today::TodayViewModel;
 use rune::AppSpec;
-use rune_kit::shell::PaneState;
-
-pub struct State {
-    page: Page,
-    sidebar: PaneState,
-    today: TodayViewModel,
-    storage: Box<dyn Storage>,
-}
-
-fn init() -> State {
-    State {
-        sidebar: PaneState::new(240.0).range(180.0, 400.0),
-        page: Page::Dashboard,
-        today: TodayViewModel::default(),
-        storage: Box::new(MemoryStorage::new()),
-    }
-}
+pub use state::State;
 
 fn main() {
     rune::App::new(AppSpec {
         poll: Some(view::timer::poll),
-        ..AppSpec::new("TiM", (1000., 600.), init, mainview::view)
+        ..AppSpec::new("TiM", (1000., 600.), State::default, mainview::view)
     })
     .run()
 }

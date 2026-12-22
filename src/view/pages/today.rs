@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::State;
 use crate::core::storage::Storage;
 use crate::view::components::spacer::Spacer;
 use crate::view::components::timeline::Timeline;
@@ -28,8 +30,10 @@ pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
 fn starting_timer_reveals_the_new_period_in_a_long_list() {
     use rune::{Env, Runtime};
 
-    let mut state = crate::init();
-    state.page = Page::Today;
+    let mut state = State {
+        page: Page::Today,
+        ..State::default()
+    };
     let now = chrono::Local::now();
     for _ in 0..12 {
         state
@@ -64,8 +68,10 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
 fn timer_records_a_period_and_locks_timeline_until_stop() {
     use rune::{Env, Runtime, WheelEvent};
 
-    let mut state = crate::init();
-    state.page = Page::Today;
+    let state = State {
+        page: Page::Today,
+        ..State::default()
+    };
     let mut rt = Runtime::new(
         state,
         crate::mainview::view,
@@ -116,8 +122,10 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
 fn returning_to_today_preserves_timer_and_timeline() {
     use rune::{Env, Runtime};
 
-    let mut state = crate::init();
-    state.page = Page::Today;
+    let mut state = State {
+        page: Page::Today,
+        ..State::default()
+    };
     state.today.timeline.scroll(2.0);
     state.today.timeline.zoom(2.0);
     let mut rt = Runtime::new(
@@ -146,7 +154,7 @@ fn space_toggles_once_per_press_on_today() {
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
     let mut rt = Runtime::new(
-        crate::init(),
+        State::default(),
         crate::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),

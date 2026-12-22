@@ -21,7 +21,7 @@ fn switching_pages_preserves_element_identity() {
     use rune::{Env, Runtime};
 
     let mut rt = Runtime::new(
-        crate::init(),
+        State::default(),
         crate::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
