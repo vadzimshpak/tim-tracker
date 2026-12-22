@@ -30,11 +30,13 @@ impl Timeline {
                 true
             })
             .child(self.render_scale(vm))
+            .child(self.render_cursor(vm))
     }
 
     fn render_scale(&self, vm: &TimelineViewModel) -> El {
         let mut scale = el()
             .key("timeline-scale")
+            .absolute(0., 44.)
             .w_full()
             .h(80.);
 
@@ -71,12 +73,15 @@ impl Timeline {
             );
 
             if minute % 30 == 0 {
+                let opacity = self.calc_label_opacity(x);
+
                 scale = scale.child(
                     el()
                         .absolute(x - 30., 12. + 5. * (1. - multiplier))
                         .size(60., 20.)
                         .center()
                         .scale(0.5 + 0.5 * multiplier)
+                        .opacity(opacity)
                         .child(
                             text(self.time(minute))
                                 .color(Color::srgb(0xBBBBBB))
@@ -88,10 +93,53 @@ impl Timeline {
         scale
     }
 
+    fn render_cursor(&self, vm: &TimelineViewModel) -> El {
+        let center = self.width / 2.0;
+        let color = Color::srgb(0xFF4545);
+
+        let line_width = 2.0;
+        let line_height = 100.0;
+
+        el()
+            .key("timeline-cursor")
+            .absolute(0., 0.)
+            .w_full()
+            .h(HEIGHT)
+            .child(
+                el()
+                    .absolute(center - line_width / 2., 42.)
+                    .size(line_width, line_height)
+                    .fill(color)
+                    .radius(1.)
+            )
+            .child(
+                el()
+                    .absolute(center - 40., 8.)
+                    .size(80., 28.)
+                    .center()
+                    .child(
+                        text(self.time(vm.selected_minute()))
+                            .color(color)
+                    )
+            )
+    }
+
     fn calc_scale_multiplier(&self, minutes: i32, i: i32) -> f32 {
         let x = 2.0 * i as f32 / minutes as f32 - 1.0;
 
         1.0 - 0.7 * x.powi(2)
+    }
+
+    fn calc_label_opacity(&self, x: f32) -> f32 {
+        let center = self.width / 2.;
+        let distance = (x - center).abs();
+
+        let fade_start = 15.;
+        let fade_end = 70.;
+
+        let t = ((distance - fade_start) / (fade_end - fade_start)).clamp(0., 1.);
+
+        t * t * (3. - 2. * t)
     }
     
     fn time(&self, minute: i32) -> String {
