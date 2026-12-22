@@ -9,6 +9,10 @@ impl TimelineEntriesViewModel {
             .today()
             .into_iter()
             .flat_map(|day| day.work_times())
-            .map(|period| period.task().title.as_str())
+            .map(move |period| {
+                storage
+                    .task(period.task_id())
+                    .map_or("Unknown task", |task| task.title.as_str())
+            })
     }
 }

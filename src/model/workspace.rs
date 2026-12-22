@@ -1,3 +1,12 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WorkspaceId(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProjectId(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TaskId(pub u64);
+
 pub enum Currency {
     USD,
 }
@@ -27,22 +36,23 @@ pub enum WorkspaceParamsMode {
 }
 
 pub struct Workspace {
+    pub id: WorkspaceId,
     pub title: String,
-    pub projects: Vec<Project>,
     pub params: WorkspaceParams,
 }
 
 pub struct Project {
-    pub workspace: Box<Workspace>,
+    pub id: ProjectId,
+    pub workspace_id: WorkspaceId,
     pub title: String,
-    pub tasks: Vec<Task>,
 
     pub params: WorkspaceParams,
     pub params_mode: WorkspaceParamsMode,
 }
 
 pub struct Task {
-    pub project: Box<Project>,
+    pub id: TaskId,
+    pub project_id: ProjectId,
     pub title: String,
     pub description: String,
 

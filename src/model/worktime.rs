@@ -1,24 +1,24 @@
 use crate::core::time::Time;
-use crate::model::workspace::Task;
+use crate::model::workspace::TaskId;
 use chrono::{Local, NaiveDate};
 
 pub struct WorkTime {
-    task: Task,
+    task_id: TaskId,
     started_at: Option<Time>,
     ended_at: Option<Time>,
 }
 
 impl WorkTime {
-    pub fn new(task: Task) -> Self {
+    pub fn new(task_id: TaskId) -> Self {
         Self {
-            task,
+            task_id,
             started_at: None,
             ended_at: None,
         }
     }
 
-    pub fn task(&self) -> &Task {
-        &self.task
+    pub fn task_id(&self) -> TaskId {
+        self.task_id
     }
 
     pub fn start(&mut self) {
