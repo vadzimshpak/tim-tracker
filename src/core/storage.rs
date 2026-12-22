@@ -8,6 +8,7 @@ use chrono::{Local, NaiveDate};
 pub enum StorageError {
     MissingWorkspace(WorkspaceId),
     MissingProject(ProjectId),
+    IdExhausted,
 }
 
 #[cfg_attr(

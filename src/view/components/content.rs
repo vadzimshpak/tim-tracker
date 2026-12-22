@@ -11,7 +11,7 @@ pub fn render(s: &State, k: &rune_kit::Kit) -> El {
     match s.page {
         Page::Dashboard => dashboard::render().key("page-dashboard"),
         Page::Today => today::render(&s.today, s.storage.as_ref(), k).key("page-today"),
-        Page::Projects => projects::render().key("page-projects"),
+        Page::Projects => projects::render(s.projects, s.storage.as_ref(), k).key("page-projects"),
         Page::Settings => settings::render().key("page-settings"),
     }
 }
