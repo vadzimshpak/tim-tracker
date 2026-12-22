@@ -1,6 +1,7 @@
 use super::time_display::TimeDisplay;
 use super::timeline_entries::TimelineEntries;
 use crate::State;
+use crate::view::timer;
 use chrono::{Duration, Local, NaiveDate};
 use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
@@ -81,9 +82,9 @@ impl TodayHeader {
         }
         if s.today.is_timer_running() {
             TimelineEntries::scroll_to_latest(tx);
-            tx.wake_at_unix_key(crate::TIMER_WAKE, (now.timestamp() + 1) * 1000);
+            timer::schedule_next_tick(tx, now);
         } else {
-            tx.cancel_wake(crate::TIMER_WAKE);
+            timer::cancel(tx);
         }
         tx.instant();
     }
