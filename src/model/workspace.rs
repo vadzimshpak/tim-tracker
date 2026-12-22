@@ -71,6 +71,12 @@ pub struct WorkspaceParams {
     currency: Currency,
 }
 
+impl Default for WorkspaceParams {
+    fn default() -> Self {
+        Self::new(20.0, Currency::Usd)
+    }
+}
+
 impl WorkspaceParams {
     pub fn new(rate: f64, currency: Currency) -> Self {
         Self { rate, currency }

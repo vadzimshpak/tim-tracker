@@ -1,6 +1,6 @@
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::{
-    Currency, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
+    Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
 };
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ impl ProjectLevel {
                         "Workspace",
                         storage.workspaces().iter().map(|w| w.title.as_str()),
                     ),
-                    params: WorkspaceParams::new(0.0, Currency::Usd),
+                    params: WorkspaceParams::default(),
                 });
                 Ok(())
             }

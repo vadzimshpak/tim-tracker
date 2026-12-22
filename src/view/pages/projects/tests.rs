@@ -270,6 +270,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
 
 #[test]
 fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
+    use crate::model::workspace::{Currency, WorkspaceParams};
     let mut rt = projects_page();
     rt.click("add-workspace");
     rt.frame(1.);
@@ -287,12 +288,7 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
     rt.frame(5.);
     assert!(rt.state.rate.is_none());
     assert_eq!(
-        rt.state
-            .storage
-            .workspace(WorkspaceId(1))
-            .unwrap()
-            .params
-            .rate(),
-        0.
+        rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
+        WorkspaceParams::new(20.0, Currency::Usd)
     );
 }

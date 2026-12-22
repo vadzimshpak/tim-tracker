@@ -2,7 +2,7 @@ use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::{
-    Currency, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
+    Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
 };
 use crate::model::worktime::{WorkTime, WorkTimeError};
 use chrono::{DateTime, Local, NaiveDate};
@@ -138,7 +138,7 @@ fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError>
         storage.save_workspace(Workspace {
             id: workspace_id,
             title: "Default".into(),
-            params: WorkspaceParams::new(0.0, Currency::Usd),
+            params: WorkspaceParams::default(),
         });
     }
     if storage.project(project_id).is_none() {
@@ -177,6 +177,10 @@ mod tests {
             Some(["Default", "Default", "Unassigned"])
         );
         assert_eq!(vm.timeline.selected_minute(), 555);
+        assert_eq!(
+            storage.task_params(TaskId::UNASSIGNED),
+            Some(&WorkspaceParams::default())
+        );
         vm.follow_clock(&mut storage, start + Duration::minutes(1))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
