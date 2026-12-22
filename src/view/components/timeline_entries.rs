@@ -2,7 +2,7 @@ use super::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
 use crate::viewmodel::timeline_entries::TimelineEntry;
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{Color, El, ScrollSpec, col, el, row, text};
 
 const HEIGHT: f32 = 300.0;
 
@@ -27,15 +27,30 @@ impl TimelineEntries {
     }
 
     fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
-        let color = period_color(entry.running);
+        let accent = period_color(entry.running);
+        let opacity = if entry.running { 0.26 } else { 0.18 };
+        el().key(format!("period-{index}"))
+            .w_full()
+            .padding(2.0)
+            .fill(accent.alpha(opacity))
+            .radius(8.0)
+            .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
+            .child(Self::render_content(entry, accent))
+    }
+
+    fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
+        let color = Color::srgb(0xE8EAED);
         let range = format!(
             "{} \u{2013} {}",
             entry.start.format("%H:%M:%S"),
             entry.end.format("%H:%M:%S")
         );
         row()
-            .key(format!("period-{index}"))
             .w_full()
+            .radius(6.0)
+            .border_gradient(1.0, accent.alpha(0.55), accent.alpha(0.10))
+            .px(12.0)
+            .py(9.0)
             .items_center()
             .gap(16.0)
             .child(
