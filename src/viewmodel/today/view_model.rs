@@ -1,9 +1,7 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
-use crate::model::workspace::{
-    Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
-};
+use crate::model::workspace::TaskId;
 use crate::model::worktime::{WorkTime, WorkTimeError};
 use chrono::{DateTime, Local, NaiveDate};
 
@@ -45,7 +43,7 @@ impl TodayViewModel {
             .iter()
             .rev()
             .find(|period| period.is_running())
-            .map(WorkTime::task_id)
+            .and_then(WorkTime::task_id)
     }
 
     pub fn elapsed(&self) -> Option<chrono::Duration> {
@@ -57,22 +55,18 @@ impl TodayViewModel {
     pub fn toggle_timer(
         &mut self,
         storage: &mut dyn Storage,
-        selected_task: TaskId,
+        selected_task: Option<TaskId>,
         now: DateTime<Local>,
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
             return self.stop_timer(storage, now);
         }
-        if selected_task == TaskId::UNASSIGNED {
-            ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
-        } else {
-            let task = storage.task(selected_task).ok_or(TimerError::Storage(
-                StorageError::MissingTask(selected_task),
-            ))?;
+        if let Some(id) = selected_task {
+            let task = storage
+                .task(id)
+                .ok_or(TimerError::Storage(StorageError::MissingTask(id)))?;
             if task.completed {
-                return Err(TimerError::Storage(StorageError::CompletedTask(
-                    selected_task,
-                )));
+                return Err(TimerError::Storage(StorageError::CompletedTask(id)));
             }
         }
         Self::start_period(storage, selected_task, now);
@@ -97,7 +91,7 @@ impl TodayViewModel {
         Ok(())
     }
 
-    fn start_period(storage: &mut dyn Storage, task: TaskId, at: DateTime<Local>) {
+    fn start_period(storage: &mut dyn Storage, task: Option<TaskId>, at: DateTime<Local>) {
         let date = at.date_naive();
         storage
             .day_mut(date)
@@ -108,7 +102,7 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         date: NaiveDate,
         at: DateTime<Local>,
-    ) -> Result<TaskId, TimerError> {
+    ) -> Result<Option<TaskId>, TimerError> {
         storage
             .day_mut(date)
             .end_active(at.to_utc())
@@ -152,37 +146,6 @@ fn start_of_day(date: NaiveDate) -> Option<DateTime<Local>> {
     })
 }
 
-pub(crate) fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
-    if storage.task(TaskId::UNASSIGNED).is_some() {
-        return Ok(());
-    }
-    let workspace_id = WorkspaceId(0);
-    let project_id = ProjectId(0);
-    if storage.workspace(workspace_id).is_none() {
-        storage.save_workspace(Workspace {
-            id: workspace_id,
-            title: "Default".into(),
-            params: WorkspaceParams::default(),
-        });
-    }
-    if storage.project(project_id).is_none() {
-        storage.save_project(Project {
-            id: project_id,
-            workspace_id,
-            title: "Default".into(),
-            params: Default::default(),
-        })?;
-    }
-    storage.save_task(Task {
-        id: TaskId::UNASSIGNED,
-        project_id,
-        title: "Unassigned".into(),
-        description: String::new(),
-        completed: false,
-        params: Default::default(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,45 +153,28 @@ mod tests {
     use chrono::{Duration, TimeZone};
 
     #[test]
-    fn timer_follows_clock_then_stays_at_stop_and_reuses_task() {
+    fn timer_without_task_follows_clock_and_creates_no_workspace() {
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
-        assert_eq!(storage.task_path(TaskId::UNASSIGNED), None);
-        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, start)
-            .unwrap();
-        assert_eq!(
-            storage.task_path(TaskId::UNASSIGNED),
-            Some(["Default", "Default", "Unassigned"])
-        );
+        vm.toggle_timer(&mut storage, None, start).unwrap();
+        assert!(storage.workspaces().is_empty());
         assert_eq!(vm.timeline.selected_minute(), 555);
-        assert_eq!(
-            storage.task_params(TaskId::UNASSIGNED),
-            Some(&WorkspaceParams::default())
-        );
         vm.follow_clock(&mut storage, start + Duration::minutes(1))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
         let stop = start + Duration::minutes(2);
-        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, stop)
-            .unwrap();
-        assert_eq!(
-            storage.task_path(TaskId::UNASSIGNED),
-            Some(["Default", "Default", "Unassigned"])
-        );
+        vm.toggle_timer(&mut storage, None, stop).unwrap();
+        assert!(storage.workspaces().is_empty());
         vm.follow_clock(&mut storage, stop + Duration::minutes(5))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 557);
-        vm.toggle_timer(
-            &mut storage,
-            TaskId::UNASSIGNED,
-            stop + Duration::minutes(6),
-        )
-        .unwrap();
+        vm.toggle_timer(&mut storage, None, stop + Duration::minutes(6))
+            .unwrap();
         let periods = storage.day(start.date_naive()).unwrap().work_times();
         assert_eq!(periods.len(), 2);
         assert_eq!(periods[0].duration(), Duration::minutes(2));
-        assert_eq!(periods[0].task_id(), periods[1].task_id());
+        assert!(periods.iter().all(|period| period.task_id().is_none()));
         assert!(periods[1].is_running());
     }
 
@@ -240,8 +186,7 @@ mod tests {
         let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
         let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
         let now = next + Duration::minutes(3);
-        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, start)
-            .unwrap();
+        vm.toggle_timer(&mut storage, None, start).unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         vm.follow_clock(&mut storage, now).unwrap();
         let first = &storage.day(start.date_naive()).unwrap().work_times()[0];
@@ -255,8 +200,7 @@ mod tests {
         assert!(current[0].is_running());
         assert_eq!(vm.timeline.selected_minute(), 3);
         assert_eq!(vm.elapsed(), Some(now - start));
-        vm.toggle_timer(&mut storage, TaskId::UNASSIGNED, now)
-            .unwrap();
+        vm.toggle_timer(&mut storage, None, now).unwrap();
         assert_eq!(
             storage.day(next.date_naive()).unwrap().work_times()[0].duration(),
             Duration::minutes(3)

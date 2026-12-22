@@ -118,7 +118,7 @@ fn pencil_edits_names_in_place_without_opening_cards() {
     assert_eq!(store.workspace(WorkspaceId(1)).unwrap().title, "Acme Labs");
     assert_eq!(store.project(ProjectId(1)).unwrap().title, "Alpha");
     assert_eq!(store.task(TaskId(1)).unwrap().title, "Design");
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
 }
 
 #[test]
@@ -180,33 +180,34 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     ] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, TaskId(1));
+    assert_eq!(rt.state.selected_task, Some(TaskId(1)));
     assert!(rt.presented("selected-task-rate").is_some());
     click(&mut rt, "task-1");
     assert!(rt.presented("selected-task-rate").is_none());
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.storage.workspaces().len(), 1);
     assert_eq!(
-        rt.state.storage.task_path(rt.state.selected_task),
-        Some(["Default", "Default", "Unassigned"])
+        rt.state.storage.projects_by_workspace(WorkspaceId(1)).len(),
+        1
     );
+    assert_eq!(rt.state.storage.tasks_by_project(ProjectId(1)).len(), 1);
     for key in ["task-1", "today", "timeline-play", "projects", "task-1"] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("selected-task-rate").is_none());
     let periods = rt.state.storage.today().unwrap().work_times();
     assert_eq!(periods.len(), 1);
-    assert_eq!(periods[0].task_id(), TaskId(1));
+    assert_eq!(periods[0].task_id(), Some(TaskId(1)));
     assert!(!periods[0].is_running());
     for key in ["today", "timeline-play"] {
         click(&mut rt, key);
     }
     assert!(rt.presented("selected-task-rate").is_none());
-    assert_eq!(
-        rt.state.today.running_task(rt.state.storage.as_ref()),
-        Some(TaskId::UNASSIGNED)
-    );
+    assert!(rt.state.today.is_timer_running());
+    assert_eq!(rt.state.storage.workspaces().len(), 1);
+    assert_eq!(rt.state.today.running_task(rt.state.storage.as_ref()), None);
 }
 
 #[test]
@@ -230,32 +231,36 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
     ] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, TaskId(1));
+    assert_eq!(rt.state.selected_task, Some(TaskId(1)));
     assert_eq!(
-        rt.state.storage.task_path(rt.state.selected_task),
+        rt.state
+            .selected_task
+            .and_then(|id| rt.state.storage.task_path(id)),
         Some(["Workspace 1", "Project 1", "Task 1"])
     );
     for key in ["today", "timeline-play", "projects", "task-2"] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, TaskId(2));
+    assert_eq!(rt.state.selected_task, Some(TaskId(2)));
     assert_eq!(
-        rt.state.storage.task_path(rt.state.selected_task),
+        rt.state
+            .selected_task
+            .and_then(|id| rt.state.storage.task_path(id)),
         Some(["Workspace 1", "Project 1", "Task 2"])
     );
     let active = &rt.state.storage.today().unwrap().work_times()[0];
     assert!(active.is_running());
-    assert_eq!(active.task_id(), TaskId(1));
+    assert_eq!(active.task_id(), Some(TaskId(1)));
     for key in ["today", "timeline-play", "timeline-play"] {
         click(&mut rt, key);
     }
     let periods = rt.state.storage.today().unwrap().work_times();
     assert_eq!(periods.len(), 2);
     assert!(!periods[0].is_running());
-    assert_eq!(periods[0].task_id(), TaskId(1));
-    assert_eq!(periods[1].task_id(), TaskId(2));
+    assert_eq!(periods[0].task_id(), Some(TaskId(1)));
+    assert_eq!(periods[1].task_id(), Some(TaskId(2)));
     assert!(periods[1].is_running());
-    assert!(rt.state.storage.task(TaskId::UNASSIGNED).is_none());
+    assert_eq!(rt.state.storage.workspaces().len(), 1);
 }
 
 #[test]
@@ -309,7 +314,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     let draft = rt.state.rate.as_ref().unwrap();
     assert_eq!(draft.parent, Some(WorkspaceParams::new(75., Currency::Eur)));
     assert!(draft.inherited);
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
     click(&mut rt, "rate-cancel");
     assert!(rt.state.rate.is_none());
     assert_eq!(rt.state.storage.task_params(TaskId(1)).unwrap().rate(), 75.);
@@ -378,10 +383,12 @@ fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
     assert!(rt.state.today.is_timer_running());
     click(&mut rt, "complete-task-1");
     assert!(!rt.state.today.is_timer_running());
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.storage.workspaces().len(), 1);
+    assert!(rt.presented("selected-task-rate").is_none());
     let period = &rt.state.storage.today().unwrap().work_times()[0];
     assert!(!period.is_running());
-    assert_eq!(period.task_id(), TaskId(1));
+    assert_eq!(period.task_id(), Some(TaskId(1)));
     assert!(rt.presented("task-1").is_none());
     assert!(rt.presented("task-2").is_some());
     click(&mut rt, "toggle-archive");
@@ -421,7 +428,7 @@ fn completing_a_different_selection_preserves_the_running_timer() {
         rt.click(key);
         rt.frame(i as f64 + 1.);
     }
-    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(rt.state.selected_task, None);
     assert_eq!(
         rt.state.today.running_task(rt.state.storage.as_ref()),
         Some(TaskId(1))

@@ -7,10 +7,6 @@ pub struct ProjectId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TaskId(pub u64);
 
-impl TaskId {
-    pub const UNASSIGNED: Self = Self(0);
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemId {
     Workspace(WorkspaceId),

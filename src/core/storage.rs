@@ -11,7 +11,6 @@ pub enum StorageError {
     MissingProject(ProjectId),
     MissingTask(TaskId),
     CompletedTask(TaskId),
-    UnassignedTask,
     EmptyTitle,
     WorkspaceCannotInherit,
     InvalidRate,

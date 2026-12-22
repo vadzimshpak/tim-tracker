@@ -8,7 +8,7 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
     if task.completed {
         return archived_row(task, k);
     }
-    let selected = task.id != TaskId::UNASSIGNED && s.selected_task == task.id;
+    let selected = s.selected_task == Some(task.id);
     let item = ItemId::Task(task.id);
     let title = rename::Title::new(item, &task.title, s.rename.as_ref());
     let id = task.id;
@@ -45,9 +45,7 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
                 .map(|p| rate_button::render(item, p, k)),
         )
         .children(title.button(k))
-        .children(
-            (id != TaskId::UNASSIGNED && !title.is_editing()).then(|| complete_button(id, k)),
-        );
+        .children((!title.is_editing()).then(|| complete_button(id, k)));
     if title.is_editing() {
         return row;
     }

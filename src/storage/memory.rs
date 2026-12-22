@@ -141,9 +141,6 @@ impl Storage for MemoryStorage {
     }
 
     fn complete_task(&mut self, id: TaskId) -> Result<(), StorageError> {
-        if id == TaskId::UNASSIGNED {
-            return Err(StorageError::UnassignedTask);
-        }
         let task = self
             .tasks
             .get_mut(&id)
@@ -284,10 +281,12 @@ mod tests {
     fn completing_a_task_keeps_its_history_and_project_link() {
         let mut storage = storage_with_project();
         storage.save_task(task(FIRST, "Review")).unwrap();
-        storage.today_mut().add_work_time(WorkTime::start(FIRST));
+        storage
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(FIRST)));
         storage.complete_task(FIRST).unwrap();
         let period = &storage.today().unwrap().work_times()[0];
-        let archived = storage.task(period.task_id()).unwrap();
+        let archived = period.task_id().and_then(|id| storage.task(id)).unwrap();
         assert!(archived.completed);
         assert_eq!(archived.title, "Review");
         assert_eq!(archived.project_id, PROJECT);
@@ -396,8 +395,12 @@ mod tests {
     fn periods_share_the_current_task_and_its_parents() {
         let mut storage = storage_with_project();
         storage.save_task(task(FIRST, "Original")).unwrap();
-        storage.today_mut().add_work_time(WorkTime::start(FIRST));
-        storage.today_mut().add_work_time(WorkTime::start(FIRST));
+        storage
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(FIRST)));
+        storage
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(FIRST)));
         storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
             TimelineEntriesViewModel
@@ -416,7 +419,9 @@ mod tests {
     #[test]
     fn missing_task_does_not_hide_a_period() {
         let mut storage = MemoryStorage::new();
-        storage.today_mut().add_work_time(WorkTime::start(FIRST));
+        storage
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(FIRST)));
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
@@ -472,12 +477,16 @@ mod tests {
             .to_utc();
         storage
             .day_mut(yesterday)
-            .add_work_time(WorkTime::start_at(SECOND, yesterday_noon));
+            .add_work_time(WorkTime::start_at(Some(SECOND), yesterday_noon));
         assert!(storage.today().is_none());
 
         let store: &mut dyn Storage = &mut storage;
-        store.today_mut().add_work_time(WorkTime::start(FIRST));
-        store.today_mut().add_work_time(WorkTime::start(SECOND));
+        store
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(FIRST)));
+        store
+            .today_mut()
+            .add_work_time(WorkTime::start(Some(SECOND)));
         assert_eq!(store.today().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel
@@ -486,6 +495,9 @@ mod tests {
                 .eq(["First", "Second"])
         );
         assert_eq!(storage.days.len(), 2);
-        assert_eq!(storage.days[&yesterday].work_times()[0].task_id(), SECOND);
+        assert_eq!(
+            storage.days[&yesterday].work_times()[0].task_id(),
+            Some(SECOND)
+        );
     }
 }

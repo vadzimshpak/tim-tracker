@@ -9,7 +9,7 @@ pub enum WorkTimeError {
 }
 
 pub struct WorkTime {
-    task_id: TaskId,
+    task_id: Option<TaskId>,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
 }
@@ -19,11 +19,11 @@ pub struct WorkTime {
     reason = "The timer supplies its own timestamps instead of using the clock helpers"
 )]
 impl WorkTime {
-    pub fn start(task_id: TaskId) -> Self {
+    pub fn start(task_id: Option<TaskId>) -> Self {
         Self::start_at(task_id, Utc::now())
     }
 
-    pub fn start_at(task_id: TaskId, started_at: DateTime<Utc>) -> Self {
+    pub fn start_at(task_id: Option<TaskId>, started_at: DateTime<Utc>) -> Self {
         Self {
             task_id,
             started_at,
@@ -31,7 +31,7 @@ impl WorkTime {
         }
     }
 
-    pub fn task_id(&self) -> TaskId {
+    pub fn task_id(&self) -> Option<TaskId> {
         self.task_id
     }
 
@@ -117,7 +117,7 @@ impl WorkDay {
         self.work_times.push(work_time);
     }
 
-    pub fn end_active(&mut self, at: DateTime<Utc>) -> Result<TaskId, WorkTimeError> {
+    pub fn end_active(&mut self, at: DateTime<Utc>) -> Result<Option<TaskId>, WorkTimeError> {
         let period = self
             .work_times
             .iter_mut()
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn running_period_tracks_elapsed_time() {
         let start = start_time();
-        let period = WorkTime::start_at(TaskId(1), start);
+        let period = WorkTime::start_at(Some(TaskId(1)), start);
         assert!(period.is_running());
         assert_eq!(period.started_at(), start);
         assert_eq!(
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn invalid_end_leaves_period_running() {
         let start = start_time();
-        let mut period = WorkTime::start_at(TaskId(1), start);
+        let mut period = WorkTime::start_at(Some(TaskId(1)), start);
         let earlier = start - Duration::seconds(1);
         assert_eq!(period.end_at(earlier), Err(WorkTimeError::EndBeforeStart));
         assert!(period.is_running());
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn repeated_end_preserves_original_timestamp() {
         let start = start_time();
-        let mut period = WorkTime::start_at(TaskId(1), start);
+        let mut period = WorkTime::start_at(Some(TaskId(1)), start);
         let end = start + Duration::minutes(5);
         period.end_at(end).unwrap();
         assert_eq!(
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn finished_period_keeps_duration_across_midnight() {
-        let mut period = WorkTime::start_at(TaskId(1), start_time());
+        let mut period = WorkTime::start_at(Some(TaskId(1)), start_time());
         period
             .end_at(Utc.with_ymd_and_hms(2027, 1, 1, 0, 10, 0).unwrap())
             .unwrap();

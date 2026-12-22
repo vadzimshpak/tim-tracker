@@ -55,7 +55,6 @@ impl ProjectLevel {
     }
 }
 
-// Zero belongs to the built-in timer hierarchy.
 fn next_id(in_use: impl Fn(u64) -> bool) -> Result<u64, StorageError> {
     (1..=u64::MAX)
         .find(|&id| !in_use(id))
@@ -85,7 +84,7 @@ mod tests {
         let mut storage = MemoryStorage::default();
         let mut today = TodayViewModel::default();
         today
-            .toggle_timer(&mut storage, TaskId::UNASSIGNED, chrono::Local::now())
+            .toggle_timer(&mut storage, None, chrono::Local::now())
             .unwrap();
         for n in 1..=2 {
             ProjectLevel::Workspaces.add(&mut storage).unwrap();
@@ -102,10 +101,6 @@ mod tests {
         let level = ProjectLevel::Tasks(ProjectId(1));
         level.add(&mut storage).unwrap();
         assert_eq!(storage.task(TaskId(3)).unwrap().title, "Task 2");
-        assert_eq!(storage.workspaces().len(), 3);
-        assert_eq!(
-            storage.task_path(TaskId::UNASSIGNED),
-            Some(["Default", "Default", "Unassigned"])
-        );
+        assert_eq!(storage.workspaces().len(), 2);
     }
 }

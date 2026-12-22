@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::model::workspace::TaskId;
 use crate::state::State;
 use crate::view::layout::{content, sidebar, workspace_path};
@@ -7,12 +8,8 @@ use rune_kit::{Kit, SplitView};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
-    let path = s.storage.task_path(s.selected_task);
-    let rate = if s.selected_task == TaskId::UNASSIGNED {
-        None
-    } else {
-        s.storage.task_params(s.selected_task)
-    };
+    let path = s.selected_task.and_then(|id| s.storage.task_path(id));
+    let rate = s.selected_task.and_then(|id| s.storage.task_params(id));
 
     let mut overlays = Vec::new();
     let shell = SplitView::new(content::render(s, &k, &mut overlays))
@@ -49,21 +46,15 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
     }
 
     rt.update(|s, tx| {
-        s.today
-            .toggle_timer(s.storage.as_mut(), s.selected_task, chrono::Local::now())
-            .unwrap();
-        let task_id = TaskId(1);
-        s.selected_task = task_id;
-        let project_id = s.storage.task(TaskId::UNASSIGNED).unwrap().project_id;
-        s.storage
-            .save_task(crate::model::workspace::Task {
-                id: task_id,
-                project_id,
-                title: "Long task name ".repeat(30),
-                description: String::new(),
-                completed: false,
-                params: Default::default(),
-            })
+        use crate::model::workspace::{ItemId, ProjectId, WorkspaceId};
+        use crate::viewmodel::projects::ProjectLevel;
+        let storage = s.storage.as_mut();
+        ProjectLevel::Workspaces.add(storage).unwrap();
+        ProjectLevel::Projects(WorkspaceId(1)).add(storage).unwrap();
+        ProjectLevel::Tasks(ProjectId(1)).add(storage).unwrap();
+        s.selected_task = Some(TaskId(1));
+        storage
+            .rename(ItemId::Task(TaskId(1)), &"Long task name ".repeat(30))
             .unwrap();
         tx.instant();
     });

@@ -23,9 +23,12 @@ impl TimelineEntriesViewModel {
             .into_iter()
             .flat_map(|day| day.work_times())
             .map(move |period| TimelineEntry {
-                title: storage
-                    .task(period.task_id())
-                    .map_or("Unknown task", |task| task.title.as_str()),
+                title: match period.task_id() {
+                    Some(id) => storage
+                        .task(id)
+                        .map_or("Unknown task", |task| task.title.as_str()),
+                    None => "No task",
+                },
                 start: period.started_at().with_timezone(&Local).time(),
                 end: period
                     .ended_at()

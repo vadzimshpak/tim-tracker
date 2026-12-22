@@ -66,10 +66,8 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     assert!(rt.presented("period-0").is_some());
     let active = &rt.state.storage.today().unwrap().work_times()[0];
     assert!(active.is_running());
-    assert_eq!(
-        rt.state.storage.task(active.task_id()).unwrap().title,
-        "Unassigned"
-    );
+    assert_eq!(active.task_id(), None);
+    assert!(rt.state.storage.workspaces().is_empty());
     let selected = rt.state.today.timeline.selected_minute();
     let wheel = WheelEvent::new(0., 48.)
         .at(left + width / 2., top + 60.)
