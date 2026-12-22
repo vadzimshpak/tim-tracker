@@ -1,18 +1,27 @@
-use crate::core::time::Time;
 use crate::model::workspace::TaskId;
-use chrono::{Local, NaiveDate};
+use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum WorkTimeError {
+    AlreadyEnded,
+    EndBeforeStart,
+}
 
 pub struct WorkTime {
     task_id: TaskId,
-    started_at: Option<Time>,
-    ended_at: Option<Time>,
+    started_at: DateTime<Utc>,
+    ended_at: Option<DateTime<Utc>>,
 }
 
 impl WorkTime {
-    pub fn new(task_id: TaskId) -> Self {
+    pub fn start(task_id: TaskId) -> Self {
+        Self::start_at(task_id, Utc::now())
+    }
+
+    pub fn start_at(task_id: TaskId, started_at: DateTime<Utc>) -> Self {
         Self {
             task_id,
-            started_at: None,
+            started_at,
             ended_at: None,
         }
     }
@@ -21,12 +30,40 @@ impl WorkTime {
         self.task_id
     }
 
-    pub fn start(&mut self) {
-        self.started_at = Some(Time::now());
+    pub fn started_at(&self) -> DateTime<Utc> {
+        self.started_at
     }
 
-    pub fn end(&mut self) {
-        self.ended_at = Some(Time::now());
+    pub fn ended_at(&self) -> Option<DateTime<Utc>> {
+        self.ended_at
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.ended_at.is_none()
+    }
+
+    pub fn end(&mut self) -> Result<(), WorkTimeError> {
+        self.end_at(Utc::now())
+    }
+
+    pub fn end_at(&mut self, ended_at: DateTime<Utc>) -> Result<(), WorkTimeError> {
+        if self.ended_at.is_some() {
+            return Err(WorkTimeError::AlreadyEnded);
+        }
+        if ended_at < self.started_at {
+            return Err(WorkTimeError::EndBeforeStart);
+        }
+        self.ended_at = Some(ended_at);
+        Ok(())
+    }
+
+    pub fn duration(&self) -> Duration {
+        self.duration_at(Utc::now())
+    }
+
+    /// A clock adjustment must not produce negative elapsed time.
+    pub fn duration_at(&self, now: DateTime<Utc>) -> Duration {
+        (self.ended_at.unwrap_or(now) - self.started_at).max(Duration::zero())
     }
 }
 
@@ -59,5 +96,61 @@ impl WorkDay {
 
     pub fn add_work_time(&mut self, work_time: WorkTime) {
         self.work_times.push(work_time);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn start_time() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 31, 23, 50, 0).unwrap()
+    }
+
+    #[test]
+    fn running_period_tracks_elapsed_time() {
+        let start = start_time();
+        let period = WorkTime::start_at(TaskId(1), start);
+        assert!(period.is_running());
+        assert_eq!(period.started_at(), start);
+        assert_eq!(
+            period.duration_at(start + Duration::seconds(90)),
+            Duration::seconds(90)
+        );
+    }
+
+    #[test]
+    fn invalid_end_leaves_period_running() {
+        let start = start_time();
+        let mut period = WorkTime::start_at(TaskId(1), start);
+        let earlier = start - Duration::seconds(1);
+        assert_eq!(period.end_at(earlier), Err(WorkTimeError::EndBeforeStart));
+        assert!(period.is_running());
+        assert_eq!(period.duration_at(earlier), Duration::zero());
+        assert_eq!(period.end_at(start), Ok(()));
+    }
+
+    #[test]
+    fn repeated_end_preserves_original_timestamp() {
+        let start = start_time();
+        let mut period = WorkTime::start_at(TaskId(1), start);
+        let end = start + Duration::minutes(5);
+        period.end_at(end).unwrap();
+        assert_eq!(
+            period.end_at(end + Duration::seconds(1)),
+            Err(WorkTimeError::AlreadyEnded)
+        );
+        assert_eq!(period.ended_at(), Some(end));
+    }
+
+    #[test]
+    fn finished_period_keeps_duration_across_midnight() {
+        let mut period = WorkTime::start_at(TaskId(1), start_time());
+        period
+            .end_at(Utc.with_ymd_and_hms(2027, 1, 1, 0, 10, 0).unwrap())
+            .unwrap();
+        assert!(!period.is_running());
+        assert_eq!(period.duration(), Duration::minutes(20));
     }
 }

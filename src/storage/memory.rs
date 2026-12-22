@@ -167,8 +167,8 @@ mod tests {
     fn periods_share_the_current_task_and_its_parents() {
         let mut storage = storage_with_project();
         storage.save_task(task(FIRST, "Original")).unwrap();
-        storage.today_mut().add_work_time(WorkTime::new(FIRST));
-        storage.today_mut().add_work_time(WorkTime::new(FIRST));
+        storage.today_mut().add_work_time(WorkTime::start(FIRST));
+        storage.today_mut().add_work_time(WorkTime::start(FIRST));
         storage.save_task(task(FIRST, "Renamed")).unwrap();
         assert!(
             TimelineEntriesViewModel
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn missing_task_does_not_hide_a_period() {
         let mut storage = MemoryStorage::new();
-        storage.today_mut().add_work_time(WorkTime::new(FIRST));
+        storage.today_mut().add_work_time(WorkTime::start(FIRST));
         assert!(
             TimelineEntriesViewModel
                 .today_titles(&storage)
@@ -209,14 +209,21 @@ mod tests {
         storage.save_task(task(SECOND, "Second")).unwrap();
         let today = Local::now().date_naive();
         let yesterday = today.pred_opt().unwrap();
+        let yesterday_noon = yesterday
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .earliest()
+            .unwrap()
+            .to_utc();
         storage
             .day_mut(yesterday)
-            .add_work_time(WorkTime::new(SECOND));
+            .add_work_time(WorkTime::start_at(SECOND, yesterday_noon));
         assert!(storage.today().is_none());
 
         let store: &mut dyn Storage = &mut storage;
-        store.today_mut().add_work_time(WorkTime::new(FIRST));
-        store.today_mut().add_work_time(WorkTime::new(SECOND));
+        store.today_mut().add_work_time(WorkTime::start(FIRST));
+        store.today_mut().add_work_time(WorkTime::start(SECOND));
         assert_eq!(store.today().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel
