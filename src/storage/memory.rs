@@ -72,7 +72,7 @@ impl Storage for MemoryStorage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::workspace::{Currency, WorkspaceParams, WorkspaceParamsMode};
+    use crate::model::workspace::{Currency, ParamOverride, WorkspaceParams};
     use crate::model::worktime::WorkTime;
     use crate::viewmodel::timeline_entries::TimelineEntriesViewModel;
 
@@ -86,8 +86,7 @@ mod tests {
             id: PROJECT,
             workspace_id: WORKSPACE,
             title: "Project".into(),
-            params: WorkspaceParams::new(0.0, Currency::USD),
-            params_mode: WorkspaceParamsMode::Inherit,
+            params: ParamOverride::default(),
         }
     }
 
@@ -97,20 +96,56 @@ mod tests {
             project_id: PROJECT,
             title: title.into(),
             description: String::new(),
-            params: WorkspaceParams::new(0.0, Currency::USD),
-            params_mode: WorkspaceParamsMode::Inherit,
+            params: ParamOverride::default(),
+        }
+    }
+
+    fn workspace(rate: f64) -> Workspace {
+        Workspace {
+            id: WORKSPACE,
+            title: "Test".into(),
+            params: WorkspaceParams::new(rate, Currency::USD),
         }
     }
 
     fn storage_with_project() -> MemoryStorage {
         let mut storage = MemoryStorage::new();
-        storage.save_workspace(Workspace {
-            id: WORKSPACE,
-            title: "Test".into(),
-            params: WorkspaceParams::new(0.0, Currency::USD),
-        });
+        storage.save_workspace(workspace(10.0));
         storage.save_project(project()).unwrap();
         storage
+    }
+
+    #[test]
+    fn inherited_task_follows_workspace_changes() {
+        let mut storage = storage_with_project();
+        let store: &mut dyn Storage = &mut storage;
+        store.save_task(task(FIRST, "First")).unwrap();
+        assert_eq!(store.task_params(FIRST).unwrap().rate(), 10.0);
+        store.save_workspace(workspace(15.0));
+        assert_eq!(store.task_params(FIRST).unwrap().rate(), 15.0);
+    }
+
+    #[test]
+    fn task_can_override_project_settings_and_return_to_inheritance() {
+        let mut storage = storage_with_project();
+        let mut project = project();
+        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::USD));
+        storage.save_project(project).unwrap();
+        let mut custom = task(FIRST, "First");
+        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::USD));
+        storage.save_task(custom).unwrap();
+        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 0.0);
+        assert_eq!(storage.project_params(PROJECT).unwrap().rate(), 20.0);
+
+        storage.save_task(task(FIRST, "First")).unwrap();
+        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 20.0);
+    }
+
+    #[test]
+    fn unknown_entities_have_no_effective_params() {
+        let storage = MemoryStorage::new();
+        assert!(storage.project_params(PROJECT).is_none());
+        assert!(storage.task_params(FIRST).is_none());
     }
 
     #[test]

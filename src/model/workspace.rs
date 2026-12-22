@@ -30,9 +30,11 @@ impl WorkspaceParams {
     }
 }
 
-pub enum WorkspaceParamsMode {
+#[derive(Default)]
+pub enum ParamOverride<T> {
+    #[default]
     Inherit,
-    Custom,
+    Custom(T),
 }
 
 pub struct Workspace {
@@ -46,8 +48,7 @@ pub struct Project {
     pub workspace_id: WorkspaceId,
     pub title: String,
 
-    pub params: WorkspaceParams,
-    pub params_mode: WorkspaceParamsMode,
+    pub params: ParamOverride<WorkspaceParams>,
 }
 
 pub struct Task {
@@ -56,6 +57,5 @@ pub struct Task {
     pub title: String,
     pub description: String,
 
-    pub params: WorkspaceParams,
-    pub params_mode: WorkspaceParamsMode,
+    pub params: ParamOverride<WorkspaceParams>,
 }
