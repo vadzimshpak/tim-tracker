@@ -1,5 +1,7 @@
+use super::time_display::TimeDisplay;
 use crate::State;
 use crate::view::components::tweaks::ElTweaks;
+use crate::view::theme::period_color;
 use crate::viewmodel::timeline::TimelineViewModel;
 use crate::viewmodel::timeline_entries::TimelineEntry;
 use chrono::Timelike;
@@ -87,7 +89,7 @@ impl Timeline {
             bars = bars.rounded_rect(
                 [SCALE_PADDING + x, 0.0, length, TRACK_HEIGHT],
                 3.0,
-                super::period_color(entry.running),
+                period_color(entry.running),
             );
         }
         canvas(bars)
@@ -189,7 +191,7 @@ impl Timeline {
             .center()
             .scale(0.5 + 0.5 * multiplier)
             .opacity(Self::label_opacity(distance))
-            .child(super::time_text(
+            .child(TimeDisplay::render(
                 Self::format_time(minute),
                 Color::srgb(0xBBBBBB),
             ))
@@ -217,7 +219,7 @@ impl Timeline {
         el().absolute(center - READOUT_WIDTH / 2.0, READOUT_TOP)
             .size(READOUT_WIDTH, READOUT_HEIGHT)
             .center()
-            .child(super::time_text(Self::format_time(minute), color))
+            .child(TimeDisplay::render(Self::format_time(minute), color))
     }
 
     fn tick_scale(minutes: i32, offset: i32) -> f32 {

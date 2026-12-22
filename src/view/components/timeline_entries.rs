@@ -1,4 +1,6 @@
+use super::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
+use crate::view::theme::period_color;
 use crate::viewmodel::timeline_entries::TimelineEntry;
 use rune::{El, ScrollSpec, col, el, row, text};
 
@@ -25,7 +27,7 @@ impl TimelineEntries {
     }
 
     fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
-        let color = super::period_color(entry.running);
+        let color = period_color(entry.running);
         let range = format!(
             "{} \u{2013} {}",
             entry.start.format("%H:%M:%S"),
@@ -42,7 +44,11 @@ impl TimelineEntries {
                     .min_w(0.0)
                     .color(color),
             )
-            .child(el().w(178.0).center().child(super::time_text(range, color)))
-            .child(super::duration_cell(entry.duration, color))
+            .child(
+                el().w(178.0)
+                    .center()
+                    .child(TimeDisplay::render(range, color)),
+            )
+            .child(TimeDisplay::duration_cell(entry.duration, color))
     }
 }

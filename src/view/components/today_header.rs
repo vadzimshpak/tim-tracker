@@ -1,3 +1,4 @@
+use super::time_display::TimeDisplay;
 use crate::State;
 use chrono::{Duration, Local, NaiveDate};
 use rune::{Color, El, Icon, TextStyle, icon, row, text};
@@ -24,11 +25,9 @@ impl TodayHeader {
             .items_center()
             .gap(12.0)
             .child(Self::render_date(date, k))
-            .children(
-                elapsed.into_iter().map(|duration| {
-                    super::duration_cell(duration, k.c.text_base).key("timer-elapsed")
-                }),
-            )
+            .children(elapsed.into_iter().map(|duration| {
+                TimeDisplay::duration_cell(duration, k.c.text_base).key("timer-elapsed")
+            }))
             .child(Self::render_timer_button(elapsed.is_some(), k))
     }
 
