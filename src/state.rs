@@ -1,3 +1,4 @@
+pub(crate) mod rate;
 use crate::core::storage::Storage;
 use crate::model::workspace::{ItemId, TaskId};
 use crate::storage::memory::MemoryStorage;
@@ -13,6 +14,7 @@ pub(crate) struct RenameDraft {
 }
 
 pub struct State {
+    pub(crate) rate: Option<rate::RateDraft>,
     pub(crate) rename: Option<RenameDraft>,
     pub(crate) page: Page,
     pub(crate) sidebar: PaneState,
@@ -25,6 +27,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            rate: None,
             rename: None,
             page: Page::default(),
             sidebar: PaneState::new(240.0).range(180.0, 400.0),

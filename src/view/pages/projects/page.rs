@@ -1,11 +1,16 @@
-use super::components::{add_button, breadcrumbs, project_card, task_row, workspace_card};
+use super::components::{
+    add_button, breadcrumbs, project_card, rate_dialog, task_row, workspace_card,
+};
 use crate::model::workspace::{ProjectId, WorkspaceId};
 use crate::state::State;
 use crate::viewmodel::projects::ProjectLevel;
 use rune::{El, ScrollSpec, TextStyle, col, el, text};
 use rune_kit::Kit;
 
-pub fn render(s: &State, k: &Kit) -> El {
+pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
+    if let Some(draft) = &s.rate {
+        rate_dialog::render(draft, k, overlays);
+    }
     let level = s.projects;
     let (heading, items) = match level {
         ProjectLevel::Workspaces => ("Workspaces", workspaces(s, k)),
@@ -52,18 +57,14 @@ fn workspaces(s: &State, k: &Kit) -> El {
 fn projects(s: &State, id: WorkspaceId, k: &Kit) -> El {
     let mut projects = s.storage.projects_by_workspace(id);
     projects.sort_unstable_by_key(|p| p.id.0);
-    let cards = projects
-        .into_iter()
-        .map(|p| project_card::render(p, s.rename.as_ref(), k));
+    let cards = projects.into_iter().map(|p| project_card::render(p, s, k));
     grid(cards, "project", k)
 }
 
 fn tasks(s: &State, id: ProjectId, k: &Kit) -> El {
     let mut tasks = s.storage.tasks_by_project(id);
     tasks.sort_unstable_by_key(|t| t.id.0);
-    let rows = tasks
-        .into_iter()
-        .map(|task| task_row::render(task, task.id == s.selected_task, s.rename.as_ref(), k));
+    let rows = tasks.into_iter().map(|task| task_row::render(task, s, k));
     col()
         .w_full()
         .gap(8.)

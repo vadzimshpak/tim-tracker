@@ -1,5 +1,8 @@
 use crate::core::storage::{Storage, StorageError};
-use crate::model::workspace::{ItemId, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId};
+use crate::model::workspace::{
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
+    WorkspaceParams,
+};
 use crate::model::worktime::WorkDay;
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, HashMap};
@@ -55,6 +58,42 @@ impl Storage for MemoryStorage {
                     .is_some_and(|project| project.workspace_id == id)
             })
             .collect()
+    }
+
+    fn set_params(
+        &mut self,
+        item: ItemId,
+        params: ParamOverride<WorkspaceParams>,
+    ) -> Result<(), StorageError> {
+        if let ParamOverride::Custom(value) = &params
+            && (!value.rate().is_finite() || value.rate() < 0.0)
+        {
+            return Err(StorageError::InvalidRate);
+        }
+        match item {
+            ItemId::Workspace(id) => {
+                let ParamOverride::Custom(value) = params else {
+                    return Err(StorageError::WorkspaceCannotInherit);
+                };
+                self.workspaces
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingWorkspace(id))?
+                    .params = value;
+            }
+            ItemId::Project(id) => {
+                self.projects
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingProject(id))?
+                    .params = params
+            }
+            ItemId::Task(id) => {
+                self.tasks
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingTask(id))?
+                    .params = params
+            }
+        }
+        Ok(())
     }
 
     fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError> {
@@ -235,6 +274,43 @@ mod tests {
         assert!(storage.projects_by_workspace(WORKSPACE).is_empty());
         assert!(storage.tasks_by_workspace(WORKSPACE).is_empty());
         assert!(storage.tasks_by_project(PROJECT).is_empty());
+    }
+
+    #[test]
+    fn hourly_rate_overrides_can_return_to_live_inheritance() {
+        let mut storage = storage_with_project();
+        storage.save_task(task(FIRST, "Task")).unwrap();
+        let workspace = ItemId::Workspace(WORKSPACE);
+        let project = ItemId::Project(PROJECT);
+        let task = ItemId::Task(FIRST);
+        let custom = WorkspaceParams::new(25.5, Currency::Eur);
+        let base = WorkspaceParams::new(60., Currency::Pln);
+        storage
+            .set_params(task, ParamOverride::Custom(custom))
+            .unwrap();
+        storage
+            .set_params(project, ParamOverride::Custom(base))
+            .unwrap();
+        assert_eq!(storage.task_params(FIRST), Some(&custom));
+        storage.set_params(task, ParamOverride::Inherit).unwrap();
+        assert_eq!(storage.task_params(FIRST), Some(&base));
+        storage.set_params(project, ParamOverride::Inherit).unwrap();
+        storage
+            .set_params(workspace, ParamOverride::Custom(custom))
+            .unwrap();
+        assert_eq!(storage.task_params(FIRST), Some(&custom));
+        assert_eq!(
+            storage.set_params(workspace, ParamOverride::Inherit),
+            Err(StorageError::WorkspaceCannotInherit)
+        );
+        for rate in [-1., f64::NAN, f64::INFINITY] {
+            let invalid = ParamOverride::Custom(WorkspaceParams::new(rate, Currency::Usd));
+            assert_eq!(
+                storage.set_params(workspace, invalid),
+                Err(StorageError::InvalidRate)
+            );
+        }
+        assert_eq!(storage.task_params(FIRST), Some(&custom));
     }
 
     #[test]

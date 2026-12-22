@@ -208,3 +208,83 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
     assert!(periods[1].is_running());
     assert!(rt.state.storage.task(TaskId::UNASSIGNED).is_none());
 }
+
+#[test]
+fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
+    use crate::model::workspace::{Currency, TaskId, WorkspaceParams};
+    let mut rt = projects_page();
+    let mut t = 0.1;
+    let mut click = |rt: &mut Runtime<State>, key: &str| {
+        assert!(rt.presented(key).is_some(), "missing {key}");
+        rt.click(key);
+        t += 0.5;
+        rt.frame(t);
+        rt.settle_all();
+        rt.frame(t + 0.1);
+    };
+    click(&mut rt, "add-workspace");
+    click(&mut rt, "rate-workspace-1");
+    assert_eq!(rt.state.projects, ProjectLevel::Workspaces);
+    assert!(rt.presented("rate-mode-trigger").is_none());
+    assert!(rt.presented("rate-input").is_some());
+    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("42,50"));
+    click(&mut rt, "rate-currency-trigger");
+    click(&mut rt, "option1");
+    assert_eq!(rt.state.rate.as_ref().unwrap().currency, Currency::Eur);
+    click(&mut rt, "rate-save");
+    let base = WorkspaceParams::new(42.5, Currency::Eur);
+    assert_eq!(
+        rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
+        base
+    );
+    click(&mut rt, "workspace-1");
+    click(&mut rt, "add-project");
+    click(&mut rt, "rate-project-1");
+    assert!(rt.state.rate.as_ref().unwrap().inherited);
+    click(&mut rt, "rate-mode-trigger");
+    click(&mut rt, "option1");
+    assert!(!rt.state.rate.as_ref().unwrap().inherited);
+    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("75"));
+    click(&mut rt, "rate-save");
+    click(&mut rt, "project-1");
+    click(&mut rt, "add-task");
+    click(&mut rt, "rate-task-1");
+    let draft = rt.state.rate.as_ref().unwrap();
+    assert_eq!(draft.parent, Some(WorkspaceParams::new(75., Currency::Eur)));
+    assert!(draft.inherited);
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    click(&mut rt, "rate-cancel");
+    assert!(rt.state.rate.is_none());
+    assert_eq!(rt.state.storage.task_params(TaskId(1)).unwrap().rate(), 75.);
+    let warnings = rt.key_warnings().unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
+    let mut rt = projects_page();
+    rt.click("add-workspace");
+    rt.frame(1.);
+    rt.click("rate-workspace-1");
+    rt.frame(2.);
+    rt.settle_all();
+    rt.frame(2.1);
+    rt.click("rate-input");
+    rt.frame(3.);
+    key(&mut rt, rune::Key::Text("bad".into()), 3.2);
+    rt.click("rate-save");
+    rt.frame(4.);
+    assert!(rt.presented("rate-error").is_some());
+    rt.click("rate-cancel");
+    rt.frame(5.);
+    assert!(rt.state.rate.is_none());
+    assert_eq!(
+        rt.state
+            .storage
+            .workspace(WorkspaceId(1))
+            .unwrap()
+            .params
+            .rate(),
+        0.
+    );
+}

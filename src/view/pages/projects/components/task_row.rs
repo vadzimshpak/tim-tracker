@@ -1,12 +1,13 @@
-use super::rename;
+use super::{rate_button, rename};
 use crate::model::workspace::{ItemId, Task};
-use crate::state::{RenameDraft, State};
+use crate::state::State;
 use rune::{Cursor, El, Tx, icon, row};
 use rune_kit::{Kit, glyphs};
 
-pub fn render(task: &Task, selected: bool, draft: Option<&RenameDraft>, k: &Kit) -> El {
+pub fn render(task: &Task, s: &State, k: &Kit) -> El {
+    let selected = s.selected_task == task.id;
     let item = ItemId::Task(task.id);
-    let title = rename::Title::new(item, &task.title, draft);
+    let title = rename::Title::new(item, &task.title, s.rename.as_ref());
     let id = task.id;
     let (glyph, color, background, border) = if selected {
         (
@@ -35,6 +36,11 @@ pub fn render(task: &Task, selected: bool, draft: Option<&RenameDraft>, k: &Kit)
         .border(1., border)
         .child(icon(glyph, 16.).color(color))
         .child(title.render(k.ty.body, k).grow(1.).min_w(0.))
+        .children(
+            s.storage
+                .task_params(task.id)
+                .map(|p| rate_button::render(item, p, k)),
+        )
         .children(title.button(k));
     if title.is_editing() {
         return row;

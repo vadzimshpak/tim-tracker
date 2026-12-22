@@ -7,6 +7,7 @@ use rune_kit::{Kit, glyphs};
 pub(super) fn render(
     title: Title,
     target: ProjectLevel,
+    rate: Option<El>,
     glyph: &'static Icon,
     accent: Color,
     k: &Kit,
@@ -22,6 +23,7 @@ pub(super) fn render(
         .items_center()
         .child(badge)
         .child(el().grow(1.))
+        .children(rate)
         .children(title.button(k))
         .child(icon(&glyphs::CHEVRON_RIGHT, 16.).color(k.c.text_muted));
     let face = col()

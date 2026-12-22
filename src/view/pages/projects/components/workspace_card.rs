@@ -1,5 +1,5 @@
-use super::card;
 use super::rename;
+use super::{card, rate_button};
 use crate::model::workspace::{ItemId, Workspace};
 use crate::state::RenameDraft;
 use crate::viewmodel::projects::ProjectLevel;
@@ -17,6 +17,7 @@ pub fn render(workspace: &Workspace, draft: Option<&RenameDraft>, k: &Kit) -> El
     card::render(
         rename::Title::new(item, &workspace.title, draft),
         ProjectLevel::Projects(workspace.id),
+        Some(rate_button::render(item, &workspace.params, k)),
         &WORKSPACE,
         Color::srgb(0x899CFF),
         k,

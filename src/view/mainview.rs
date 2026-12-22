@@ -8,14 +8,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
     let path = s.storage.task_path(s.selected_task);
 
-    SplitView::new(content::render(s, &k))
+    let mut overlays = Vec::new();
+    let shell = SplitView::new(content::render(s, &k, &mut overlays))
         .sidebar(
             &s.sidebar,
             |s: &mut State| &mut s.sidebar,
             sidebar::render(s, &k),
         )
         .toolbar(Toolbar::new().trailing(workspace_path::render(path, &k)))
-        .build(&k)
+        .build(&k);
+    rune_kit::root(shell, overlays)
 }
 
 #[test]

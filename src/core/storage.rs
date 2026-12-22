@@ -11,6 +11,8 @@ pub enum StorageError {
     MissingProject(ProjectId),
     MissingTask(TaskId),
     EmptyTitle,
+    WorkspaceCannotInherit,
+    InvalidRate,
     IdExhausted,
 }
 
@@ -60,6 +62,12 @@ pub trait Storage {
             ParamOverride::Inherit => self.project_params(task.project_id),
         }
     }
+
+    fn set_params(
+        &mut self,
+        item: ItemId,
+        params: ParamOverride<WorkspaceParams>,
+    ) -> Result<(), StorageError>;
 
     fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError>;
 
