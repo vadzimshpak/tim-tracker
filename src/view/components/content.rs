@@ -1,4 +1,5 @@
-use crate::{Page, State};
+use crate::State;
+use crate::view::navigation::Page;
 use rune::El;
 
 use crate::view::pages::dashboard;

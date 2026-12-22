@@ -3,6 +3,8 @@ use crate::view::components::spacer::Spacer;
 use crate::view::components::timeline::Timeline;
 use crate::view::components::timeline_entries::TimelineEntries;
 use crate::view::components::today_header::TodayHeader;
+#[cfg(test)]
+use crate::view::navigation::Page;
 use crate::viewmodel::today::TodayViewModel;
 use rune::{El, col};
 use rune_kit::Kit;
@@ -27,7 +29,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     use rune::{Env, Runtime};
 
     let mut state = crate::init();
-    state.page = crate::Page::Today;
+    state.page = Page::Today;
     let now = chrono::Local::now();
     for _ in 0..12 {
         state
@@ -63,7 +65,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     use rune::{Env, Runtime, WheelEvent};
 
     let mut state = crate::init();
-    state.page = crate::Page::Today;
+    state.page = Page::Today;
     let mut rt = Runtime::new(
         state,
         crate::mainview::view,
@@ -115,7 +117,7 @@ fn returning_to_today_preserves_timer_and_timeline() {
     use rune::{Env, Runtime};
 
     let mut state = crate::init();
-    state.page = crate::Page::Today;
+    state.page = Page::Today;
     state.today.timeline.scroll(2.0);
     state.today.timeline.zoom(2.0);
     let mut rt = Runtime::new(
@@ -130,10 +132,10 @@ fn returning_to_today_preserves_timer_and_timeline() {
     let selected = rt.state.today.timeline.selected_minute();
     rt.click("projects");
     rt.frame(0.2);
-    assert_eq!(rt.state.page, crate::Page::Projects);
+    assert_eq!(rt.state.page, Page::Projects);
     rt.click("today");
     rt.frame(0.3);
-    assert_eq!(rt.state.page, crate::Page::Today);
+    assert_eq!(rt.state.page, Page::Today);
     assert!(rt.state.today.is_timer_running());
     assert_eq!(rt.state.today.timeline.selected_minute(), selected);
     assert_eq!(rt.state.today.timeline.visible_minutes(), 120);
@@ -159,7 +161,7 @@ fn space_toggles_once_per_press_on_today() {
     assert!(!rt.state.today.is_timer_running());
 
     rt.update(|state, tx| {
-        state.page = crate::Page::Today;
+        state.page = Page::Today;
         tx.instant();
     });
     rt.frame(0.2);

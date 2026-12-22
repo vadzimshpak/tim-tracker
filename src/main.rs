@@ -9,18 +9,10 @@ pub mod viewmodel;
 use crate::core::storage::Storage;
 use crate::storage::memory::MemoryStorage;
 use crate::view::mainview;
+use crate::view::navigation::Page;
 use crate::viewmodel::today::TodayViewModel;
 use rune::AppSpec;
 use rune_kit::shell::PaneState;
-
-#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
-pub enum Page {
-    #[default]
-    Dashboard,
-    Today,
-    Projects,
-    Settings,
-}
 
 pub struct State {
     page: Page,
