@@ -1,9 +1,22 @@
 use crate::State;
 use crate::view::components::tweaks::ElTweaks;
 use crate::viewmodel::timeline::TimelineViewModel;
-use rune::{Color, El, el, text};
+use rune::{Color, El, MagnifyEvent, Tx, WheelEvent, el, text};
 
 const HEIGHT: f32 = 172.0;
+const SCALE_TOP: f32 = 44.0;
+const SCALE_HEIGHT: f32 = 80.0;
+const SCALE_PADDING: f32 = 32.0;
+const TICK_BASELINE: f32 = 72.0;
+const MIN_TICK_SPACING: f32 = 2.0;
+const LABEL_WIDTH: f32 = 60.0;
+const LABEL_HEIGHT: f32 = 20.0;
+const CURSOR_WIDTH: f32 = 2.0;
+const CURSOR_HEIGHT: f32 = 100.0;
+const CURSOR_TOP: f32 = 42.0;
+const READOUT_WIDTH: f32 = 80.0;
+const READOUT_HEIGHT: f32 = 28.0;
+const READOUT_TOP: f32 = 8.0;
 
 pub struct Timeline;
 
@@ -17,139 +30,164 @@ impl Timeline {
                 s.timeline_vm.viewport_width = width;
             })
             .hit()
-            .on_wheel(|s: &mut State, ev, tx| {
-                if ev.cancelled {
-                    return false;
-                }
-                let delta = ev.ticks.unwrap_or(ev.unrouted_dy.unwrap_or(ev.dy) / 10.);
-                if ev.mods.ctrl || ev.mods.cmd {
-                    s.timeline_vm.zoom(1.2_f32.powf(delta));
-                } else if ev.mods.shift {
-                    s.timeline_vm.scroll_minutes(delta);
-                } else {
-                    s.timeline_vm.scroll(delta);
-                }
-                tx.instant();
-                true
-            })
-            .on_magnify(|s: &mut State, ev, tx| {
-                if ev.cancelled {
-                    return false;
-                }
-                s.timeline_vm.zoom(1.0 + ev.delta);
-                tx.instant();
-                true
-            })
+            .on_wheel(Self::handle_wheel)
+            .on_magnify(Self::handle_magnify)
             .child(Self::render_scale(vm))
             .child(Self::render_cursor(vm))
     }
 
+    fn handle_wheel(s: &mut State, ev: WheelEvent, tx: &mut Tx) -> bool {
+        const POINTS_PER_TICK: f32 = 10.0;
+        const ZOOM_FACTOR: f32 = 1.2;
+        if ev.cancelled {
+            return false;
+        }
+        let delta = ev
+            .ticks
+            .unwrap_or(ev.unrouted_dy.unwrap_or(ev.dy) / POINTS_PER_TICK);
+        if ev.mods.ctrl || ev.mods.cmd {
+            s.timeline_vm.zoom(ZOOM_FACTOR.powf(delta));
+        } else if ev.mods.shift {
+            s.timeline_vm.scroll_minutes(delta);
+        } else {
+            s.timeline_vm.scroll(delta);
+        }
+        tx.instant();
+        true
+    }
+
+    fn handle_magnify(s: &mut State, ev: MagnifyEvent, tx: &mut Tx) -> bool {
+        if ev.cancelled {
+            return false;
+        }
+        s.timeline_vm.zoom(1.0 + ev.delta);
+        tx.instant();
+        true
+    }
+
     fn render_scale(vm: &TimelineViewModel) -> El {
-        let mut scale = el().key("timeline-scale").absolute(0., 44.).w_full().h(80.);
-
-        let padding = 32.;
-        let minutes = vm.visible_minutes();
-
-        if vm.viewport_width <= padding * 2.0 {
+        let mut scale = el()
+            .key("timeline-scale")
+            .absolute(0.0, SCALE_TOP)
+            .w_full()
+            .h(SCALE_HEIGHT);
+        let width = vm.viewport_width - 2.0 * SCALE_PADDING;
+        if width <= 0.0 {
             return scale;
         }
 
-        let step = (vm.viewport_width - padding * 2.0) / minutes as f32;
-        let tick_interval = [1, 5, 15, 30, 60]
-            .into_iter()
-            .find(|&interval| step * interval as f32 >= 2.0)
-            .unwrap_or(60);
-        let label_interval = [30, 60, 120, 180, 240, 360, 720]
-            .into_iter()
-            .find(|&interval| step * interval as f32 >= 60.0)
-            .unwrap_or(1440);
-
-        for minute in vm.visible_day_minutes() {
-            if minute % tick_interval != 0 {
-                continue;
-            }
-            let i = minute - vm.start_minute();
-            let x = padding + i as f32 * step;
-
-            let (height, width, color) = match minute % 60 {
-                0 => (30., 2., 0xDDDDDD),
-                30 => (24., 1.5, 0xAAAAAA),
-                m if m % 5 == 0 => (16., 1., 0x888888),
-                _ => (8., 1.0, 0x555555),
-            };
-
-            let multiplier = Self::tick_scale(minutes, i);
-            let width = width * multiplier;
-            let height = height * multiplier;
-
-            scale = scale.child(
-                el().absolute(x - width / 2.0, 72. - height)
-                    .size(width, height)
-                    .fill(Color::srgb(color)),
-            );
-
+        let minutes = vm.visible_minutes();
+        let start = vm.start_minute();
+        let step = width / minutes as f32;
+        let (tick_interval, label_interval) = Self::intervals(step);
+        for minute in vm.visible_day_minutes().filter(|m| m % tick_interval == 0) {
+            let offset = minute - start;
+            let x = SCALE_PADDING + offset as f32 * step;
+            let multiplier = Self::tick_scale(minutes, offset);
+            scale = scale.child(Self::render_tick(minute, x, multiplier));
             if minute % label_interval == 0 {
-                let opacity = Self::label_opacity(x, vm.viewport_width / 2.0);
-
-                scale = scale.child(
-                    el().absolute(x - 30., 12. + 5. * (1. - multiplier))
-                        .size(60., 20.)
-                        .center()
-                        .scale(0.5 + 0.5 * multiplier)
-                        .opacity(opacity)
-                        .child(text(Self::format_time(minute)).color(Color::srgb(0xBBBBBB))),
-                )
+                let distance = (x - vm.viewport_width / 2.0).abs();
+                scale = scale.child(Self::render_label(minute, x, multiplier, distance));
             }
         }
-
         scale
+    }
+
+    fn intervals(step: f32) -> (i32, i32) {
+        let tick = [1, 5, 15, 30]
+            .into_iter()
+            .find(|&minutes| step * minutes as f32 >= MIN_TICK_SPACING)
+            .unwrap_or(60);
+        let label = [30, 60, 120, 180, 240, 360, 720]
+            .into_iter()
+            .find(|&minutes| step * minutes as f32 >= LABEL_WIDTH)
+            .unwrap_or(24 * 60);
+        (tick, label)
+    }
+
+    fn render_tick(minute: i32, x: f32, multiplier: f32) -> El {
+        let (height, width, color) = match minute % 60 {
+            0 => (30.0, 2.0, 0xDDDDDD),
+            30 => (24.0, 1.5, 0xAAAAAA),
+            m if m % 5 == 0 => (16.0, 1.0, 0x888888),
+            _ => (8.0, 1.0, 0x555555),
+        };
+        let width = width * multiplier;
+        let height = height * multiplier;
+        el().absolute(x - width / 2.0, TICK_BASELINE - height)
+            .size(width, height)
+            .fill(Color::srgb(color))
+    }
+
+    fn render_label(minute: i32, x: f32, multiplier: f32, distance: f32) -> El {
+        const LABEL_TOP: f32 = 12.0;
+        const EDGE_DROP: f32 = 5.0;
+        let y = LABEL_TOP + EDGE_DROP * (1.0 - multiplier);
+        el().absolute(x - LABEL_WIDTH / 2.0, y)
+            .size(LABEL_WIDTH, LABEL_HEIGHT)
+            .center()
+            .scale(0.5 + 0.5 * multiplier)
+            .opacity(Self::label_opacity(distance))
+            .child(text(Self::format_time(minute)).color(Color::srgb(0xBBBBBB)))
     }
 
     fn render_cursor(vm: &TimelineViewModel) -> El {
         let center = vm.viewport_width / 2.0;
         let color = Color::srgb(0xFF4545);
-
-        let line_width = 2.0;
-        let line_height = 100.0;
-
         el().key("timeline-cursor")
-            .absolute(0., 0.)
+            .absolute(0.0, 0.0)
             .w_full()
             .h(HEIGHT)
-            .child(
-                el().absolute(center - line_width / 2., 42.)
-                    .size(line_width, line_height)
-                    .fill(color)
-                    .radius(1.),
-            )
-            .child(
-                el().absolute(center - 40., 8.)
-                    .size(80., 28.)
-                    .center()
-                    .child(text(Self::format_time(vm.selected_minute())).color(color)),
-            )
+            .child(Self::render_needle(center, color))
+            .child(Self::render_readout(center, color, vm.selected_minute()))
     }
 
-    fn tick_scale(minutes: i32, i: i32) -> f32 {
-        let x = 2.0 * i as f32 / minutes as f32 - 1.0;
-
-        1.0 - 0.7 * x.powi(2)
+    fn render_needle(center: f32, color: Color) -> El {
+        el().absolute(center - CURSOR_WIDTH / 2.0, CURSOR_TOP)
+            .size(CURSOR_WIDTH, CURSOR_HEIGHT)
+            .fill(color)
+            .radius(CURSOR_WIDTH / 2.0)
     }
 
-    fn label_opacity(x: f32, center: f32) -> f32 {
-        let distance = (x - center).abs();
+    fn render_readout(center: f32, color: Color, minute: i32) -> El {
+        el().absolute(center - READOUT_WIDTH / 2.0, READOUT_TOP)
+            .size(READOUT_WIDTH, READOUT_HEIGHT)
+            .center()
+            .child(text(Self::format_time(minute)).color(color))
+    }
 
-        let fade_start = 15.;
-        let fade_end = 70.;
+    fn tick_scale(minutes: i32, offset: i32) -> f32 {
+        const EDGE_REDUCTION: f32 = 0.7;
+        let x = 2.0 * offset as f32 / minutes as f32 - 1.0;
+        1.0 - EDGE_REDUCTION * x.powi(2)
+    }
 
-        let t = ((distance - fade_start) / (fade_end - fade_start)).clamp(0., 1.);
-
-        t * t * (3. - 2. * t)
+    fn label_opacity(distance: f32) -> f32 {
+        const FADE_START: f32 = 15.0;
+        const FADE_END: f32 = 70.0;
+        let t = ((distance - FADE_START) / (FADE_END - FADE_START)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
     }
 
     fn format_time(minute: i32) -> String {
         format!("{:02}:{:02}", minute / 60, minute % 60)
     }
+}
+
+#[test]
+fn intervals_adapt_to_available_space_per_minute() {
+    assert_eq!(Timeline::intervals(2.0), (1, 30));
+    assert_eq!(Timeline::intervals(1.0), (5, 60));
+    assert_eq!(Timeline::intervals(0.5), (5, 120));
+    assert_eq!(Timeline::intervals(0.01), (60, 1440));
+}
+
+#[test]
+fn labels_fade_near_the_cursor() {
+    assert_eq!(Timeline::label_opacity(0.0), 0.0);
+    assert_eq!(Timeline::label_opacity(15.0), 0.0);
+    assert_eq!(Timeline::label_opacity(42.5), 0.5);
+    assert_eq!(Timeline::label_opacity(70.0), 1.0);
 }
 
 #[test]
