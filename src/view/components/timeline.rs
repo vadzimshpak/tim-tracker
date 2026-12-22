@@ -18,9 +18,25 @@ impl Timeline {
             })
             .hit()
             .on_wheel(|s: &mut State, ev, tx| {
-                let delta = ev.ticks.unwrap_or(ev.dy / 10.);
-                s.timeline_vm.scroll(delta);
-
+                if ev.cancelled {
+                    return false;
+                }
+                let delta = ev.ticks.unwrap_or(ev.unrouted_dy.unwrap_or(ev.dy) / 10.);
+                if ev.mods.ctrl || ev.mods.cmd {
+                    s.timeline_vm.zoom(1.2_f32.powf(delta));
+                } else if ev.mods.shift {
+                    s.timeline_vm.scroll_minutes(delta);
+                } else {
+                    s.timeline_vm.scroll(delta);
+                }
+                tx.instant();
+                true
+            })
+            .on_magnify(|s: &mut State, ev, tx| {
+                if ev.cancelled {
+                    return false;
+                }
+                s.timeline_vm.zoom(1.0 + ev.delta);
                 tx.instant();
                 true
             })
@@ -39,10 +55,21 @@ impl Timeline {
         }
 
         let step = (vm.viewport_width - padding * 2.0) / minutes as f32;
+        let tick_interval = [1, 5, 15, 30, 60]
+            .into_iter()
+            .find(|&interval| step * interval as f32 >= 2.0)
+            .unwrap_or(60);
+        let label_interval = [30, 60, 120, 180, 240, 360, 720]
+            .into_iter()
+            .find(|&interval| step * interval as f32 >= 60.0)
+            .unwrap_or(1440);
 
-        for i in 0..=minutes {
+        for minute in vm.visible_day_minutes() {
+            if minute % tick_interval != 0 {
+                continue;
+            }
+            let i = minute - vm.start_minute();
             let x = padding + i as f32 * step;
-            let minute = vm.start_minute() + i;
 
             let (height, width, color) = match minute % 60 {
                 0 => (30., 2., 0xDDDDDD),
@@ -61,7 +88,7 @@ impl Timeline {
                     .fill(Color::srgb(color)),
             );
 
-            if minute % 30 == 0 {
+            if minute % label_interval == 0 {
                 let opacity = Self::label_opacity(x, vm.viewport_width / 2.0);
 
                 scale = scale.child(
@@ -123,4 +150,46 @@ impl Timeline {
     fn format_time(minute: i32) -> String {
         format!("{:02}:{:02}", minute / 60, minute % 60)
     }
+}
+
+#[test]
+fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
+    use rune::{Env, Mods, Runtime, WheelEvent};
+
+    let mut state = crate::init();
+    state.page = crate::Page::Today;
+    let mut rt = Runtime::new(
+        state,
+        crate::mainview::view,
+        (1000., 600.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.02);
+    let [left, top, width, height] = rt.presented("timeline-viewport").unwrap().0;
+    let (x, y) = (left + width / 2., top + height / 2.);
+    rt.wheel_event(
+        WheelEvent::new(0., 48.)
+            .at(x, y)
+            .notch(true)
+            .ticks(Some(1.)),
+    );
+    rt.frame(0.1);
+    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 5);
+    assert!(rt.pinch_wheel(x, y, 48., Some(1.)));
+    rt.frame(0.2);
+    assert_eq!(rt.state.timeline_vm.visible_minutes(), 200);
+    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 5);
+    rt.wheel_event(
+        WheelEvent::new(0., -48.)
+            .at(x, y)
+            .notch(true)
+            .ticks(Some(-1.))
+            .mods(Mods {
+                shift: true,
+                ..Mods::NONE
+            }),
+    );
+    rt.frame(0.3);
+    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 4);
 }
