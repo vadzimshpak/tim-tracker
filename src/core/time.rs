@@ -1,18 +1,19 @@
 ﻿use std::time::SystemTime;
 
 pub struct Time {
-    value: u64
+    unix_seconds: u64,
 }
 
 impl Time {
-    pub fn now() -> Time {
-        let now = SystemTime::now()
+    pub fn now() -> Self {
+        let unix_seconds = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
-            .as_secs() as u64;
-        
-        Time {
-            value: now
-        }
+            .as_secs();
+        Self { unix_seconds }
+    }
+
+    pub fn unix_seconds(&self) -> u64 {
+        self.unix_seconds
     }
 }

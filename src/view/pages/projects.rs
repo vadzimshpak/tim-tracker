@@ -1,9 +1,5 @@
-﻿use rune::{col, El, text};
+use rune::{El, col, text};
 
 pub fn render() -> El {
-    col()
-        .w_full()
-        .h_full()
-        .center()
-        .child(text("Projects"))
+    col().w_full().h_full().center().child(text("Projects"))
 }

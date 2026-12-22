@@ -1,4 +1,4 @@
-﻿const LAST: i32 = 24 * 60 - 1;
+const LAST_MINUTE_OF_DAY: i32 = 24 * 60 - 1;
 
 pub struct TimelineViewModel {
     pub(crate) viewport_width: f32,
@@ -39,9 +39,8 @@ impl TimelineViewModel {
         let steps = self.remainder.trunc() as i32;
         self.remainder -= steps as f32;
 
-        let max = (LAST - self.visible_minutes()).max(0);
+        let max = (LAST_MINUTE_OF_DAY - self.visible_minutes()).max(0);
 
-        self.start_minute =
-            (self.start_minute + steps).clamp(0, max);
+        self.start_minute = (self.start_minute + steps).clamp(0, max);
     }
 }

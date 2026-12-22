@@ -2,26 +2,25 @@
 
 pub mod core;
 pub mod model;
-pub mod viewmodel;
-pub mod view;
 pub mod storage;
+pub mod view;
+pub mod viewmodel;
 
 use crate::core::storage::Storage;
 use crate::storage::memory::MemoryStorage;
 use crate::view::mainview;
 use crate::viewmodel::timeline::TimelineViewModel;
-
+use crate::viewmodel::timeline_entries::TimelineEntriesViewModel;
 use rune::AppSpec;
 use rune_kit::shell::PaneState;
-use crate::viewmodel::timeline_entries::TimelineEntriesViewModel;
 
-#[derive(Default, PartialEq, Clone)]
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
 pub enum Page {
     #[default]
     Dashboard,
     Today,
     Projects,
-    Settings
+    Settings,
 }
 
 pub struct State {
@@ -30,28 +29,20 @@ pub struct State {
     timeline_vm: TimelineViewModel,
     timeline_entries_vm: TimelineEntriesViewModel,
     timer_running: bool,
-    storage: Box<dyn Storage>
+    storage: Box<dyn Storage>,
 }
 
 fn init() -> State {
     State {
-        sidebar: PaneState::new(240.0)
-            .range(180.0, 400.0),
+        sidebar: PaneState::new(240.0).range(180.0, 400.0),
         page: Page::Dashboard,
         timeline_vm: Default::default(),
         timeline_entries_vm: Default::default(),
         timer_running: false,
-        storage: Box::new(MemoryStorage::new())
+        storage: Box::new(MemoryStorage::new()),
     }
 }
 
 fn main() {
-    rune::App::new(
-        AppSpec::new(
-            "TiM",
-            (1000., 600.),
-            init,
-            mainview::view,
-        )
-    ).run()
+    rune::App::new(AppSpec::new("TiM", (1000., 600.), init, mainview::view)).run()
 }

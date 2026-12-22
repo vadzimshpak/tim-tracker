@@ -4,31 +4,27 @@ use chrono::{Local, NaiveDate};
 
 #[derive(Default)]
 pub struct MemoryStorage {
-    work_day_array: Vec<WorkDay>,
+    days: Vec<WorkDay>,
 }
 
 impl MemoryStorage {
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
-        if let Some(index) = self
-            .work_day_array
-            .iter()
-            .position(|day| day.date() == date)
-        {
-            return &mut self.work_day_array[index];
+        if let Some(index) = self.days.iter().position(|day| day.date() == date) {
+            return &mut self.days[index];
         }
-        self.work_day_array.push(WorkDay::new(date));
-        self.work_day_array.last_mut().unwrap()
+        self.days.push(WorkDay::new(date));
+        self.days.last_mut().unwrap()
     }
 }
 
 impl Storage for MemoryStorage {
-    fn new() -> MemoryStorage {
+    fn new() -> Self {
         Self::default()
     }
 
     fn today(&self) -> Option<&WorkDay> {
         let date = Local::now().date_naive();
-        self.work_day_array.iter().find(|day| day.date() == date)
+        self.days.iter().find(|day| day.date() == date)
     }
 
     fn today_mut(&mut self) -> &mut WorkDay {
@@ -73,7 +69,7 @@ mod tests {
         let storage = MemoryStorage::new();
         assert!(storage.today().is_none());
         assert_eq!(TimelineEntriesViewModel.today_titles(&storage).count(), 0);
-        assert!(storage.work_day_array.is_empty());
+        assert!(storage.days.is_empty());
     }
 
     #[test]
@@ -93,7 +89,7 @@ mod tests {
                 .today_titles(store)
                 .eq(["First", "Second"])
         );
-        assert_eq!(storage.work_day_array.len(), 2);
+        assert_eq!(storage.days.len(), 2);
         assert_eq!(
             storage.day_mut(yesterday).work_times()[0].task().title,
             "Old"

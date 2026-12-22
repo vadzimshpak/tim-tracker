@@ -1,6 +1,6 @@
-﻿use crate::view::components::content;
-use crate::view::components::sidebar;
 use crate::State;
+use crate::view::components::content;
+use crate::view::components::sidebar;
 use rune::{Cx, El};
 use rune_kit::{Kit, SplitView};
 

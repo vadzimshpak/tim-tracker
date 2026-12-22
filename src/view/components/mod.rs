@@ -1,7 +1,7 @@
-﻿pub mod sidebar;
 pub mod content;
-pub mod timeline;
-pub mod tweaks;
-pub mod timeline_entries;
+pub mod sidebar;
 pub mod spacer;
+pub mod timeline;
+pub mod timeline_entries;
 pub mod today_header;
+pub mod tweaks;

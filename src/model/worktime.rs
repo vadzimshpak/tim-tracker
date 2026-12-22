@@ -4,16 +4,16 @@ use chrono::{Local, NaiveDate};
 
 pub struct WorkTime {
     task: Task,
-    start_time: Option<Time>,
-    end_time: Option<Time>,
+    started_at: Option<Time>,
+    ended_at: Option<Time>,
 }
 
 impl WorkTime {
-    pub fn new(task: Task) -> WorkTime {
-        WorkTime {
+    pub fn new(task: Task) -> Self {
+        Self {
             task,
-            start_time: None,
-            end_time: None,
+            started_at: None,
+            ended_at: None,
         }
     }
 
@@ -22,17 +22,17 @@ impl WorkTime {
     }
 
     pub fn start(&mut self) {
-        self.start_time = Some(Time::now());
+        self.started_at = Some(Time::now());
     }
 
     pub fn end(&mut self) {
-        self.end_time = Some(Time::now());
+        self.ended_at = Some(Time::now());
     }
 }
 
 pub struct WorkDay {
     date: NaiveDate,
-    work_time_array: Vec<WorkTime>,
+    work_times: Vec<WorkTime>,
 }
 
 impl Default for WorkDay {
@@ -45,7 +45,7 @@ impl WorkDay {
     pub fn new(date: NaiveDate) -> Self {
         Self {
             date,
-            work_time_array: Vec::new(),
+            work_times: Vec::new(),
         }
     }
 
@@ -54,10 +54,10 @@ impl WorkDay {
     }
 
     pub fn work_times(&self) -> &[WorkTime] {
-        &self.work_time_array
+        &self.work_times
     }
 
     pub fn add_work_time(&mut self, work_time: WorkTime) {
-        self.work_time_array.push(work_time);
+        self.work_times.push(work_time);
     }
 }
