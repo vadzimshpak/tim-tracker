@@ -29,6 +29,34 @@ impl Storage for MemoryStorage {
         self.tasks.get(&id)
     }
 
+    fn workspaces(&self) -> Vec<&Workspace> {
+        self.workspaces.values().collect()
+    }
+
+    fn projects_by_workspace(&self, id: WorkspaceId) -> Vec<&Project> {
+        self.projects
+            .values()
+            .filter(|project| project.workspace_id == id)
+            .collect()
+    }
+
+    fn tasks_by_project(&self, id: ProjectId) -> Vec<&Task> {
+        self.tasks
+            .values()
+            .filter(|task| task.project_id == id)
+            .collect()
+    }
+
+    fn tasks_by_workspace(&self, id: WorkspaceId) -> Vec<&Task> {
+        self.tasks
+            .values()
+            .filter(|task| {
+                self.project(task.project_id)
+                    .is_some_and(|project| project.workspace_id == id)
+            })
+            .collect()
+    }
+
     fn save_workspace(&mut self, workspace: Workspace) {
         self.workspaces.insert(workspace.id, workspace);
     }
@@ -103,6 +131,78 @@ mod tests {
         storage.save_workspace(workspace(10.0));
         storage.save_project(project()).unwrap();
         storage
+    }
+
+    #[test]
+    fn workspace_queries_include_all_child_projects_and_only_their_tasks() {
+        use std::collections::HashSet;
+
+        let mut storage = storage_with_project();
+        let store: &mut dyn Storage = &mut storage;
+        let other = WorkspaceId(2);
+        let sibling = ProjectId(3);
+        let outside = ProjectId(4);
+        store.save_workspace(Workspace {
+            id: other,
+            ..workspace(20.0)
+        });
+        store
+            .save_project(Project {
+                id: sibling,
+                ..project()
+            })
+            .unwrap();
+        store
+            .save_project(Project {
+                id: outside,
+                workspace_id: other,
+                ..project()
+            })
+            .unwrap();
+        store.save_task(task(FIRST, "First")).unwrap();
+        store
+            .save_task(Task {
+                project_id: sibling,
+                ..task(SECOND, "Second")
+            })
+            .unwrap();
+        store
+            .save_task(Task {
+                project_id: outside,
+                ..task(TaskId(5), "Outside")
+            })
+            .unwrap();
+
+        let workspaces: HashSet<_> = store.workspaces().iter().map(|w| w.id).collect();
+        assert_eq!(workspaces, HashSet::from([WORKSPACE, other]));
+        let projects: HashSet<_> = store
+            .projects_by_workspace(WORKSPACE)
+            .iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(projects, HashSet::from([PROJECT, sibling]));
+        let tasks: HashSet<_> = store
+            .tasks_by_workspace(WORKSPACE)
+            .iter()
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(tasks, HashSet::from([FIRST, SECOND]));
+        assert!(
+            store
+                .tasks_by_project(PROJECT)
+                .iter()
+                .map(|t| t.id)
+                .eq([FIRST])
+        );
+    }
+
+    #[test]
+    fn collection_queries_return_empty_lists_for_missing_parents() {
+        let storage = MemoryStorage::new();
+        assert!(storage.workspaces().is_empty());
+        assert!(storage.projects_by_workspace(WORKSPACE).is_empty());
+        assert!(storage.tasks_by_workspace(WORKSPACE).is_empty());
+        assert!(storage.tasks_by_project(PROJECT).is_empty());
     }
 
     #[test]

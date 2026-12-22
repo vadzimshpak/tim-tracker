@@ -20,6 +20,12 @@ pub trait Storage {
     fn project(&self, id: ProjectId) -> Option<&Project>;
     fn task(&self, id: TaskId) -> Option<&Task>;
 
+    // Collection order is unspecified. Unknown parents yield empty collections.
+    fn workspaces(&self) -> Vec<&Workspace>;
+    fn projects_by_workspace(&self, id: WorkspaceId) -> Vec<&Project>;
+    fn tasks_by_project(&self, id: ProjectId) -> Vec<&Task>;
+    fn tasks_by_workspace(&self, id: WorkspaceId) -> Vec<&Task>;
+
     /// Resolve on read so inherited settings follow changes to the workspace.
     fn project_params(&self, id: ProjectId) -> Option<&WorkspaceParams> {
         let project = self.project(id)?;
