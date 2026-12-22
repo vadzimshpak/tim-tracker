@@ -27,7 +27,7 @@ impl Timeline {
             .h(HEIGHT)
             .tweak_standard_round()
             .on_layout(|s: &mut State, [_, _, width, _]| {
-                s.timeline_vm.viewport_width = width;
+                s.today.timeline.viewport_width = width;
             })
             .hit()
             .on_wheel(Self::handle_wheel)
@@ -46,11 +46,11 @@ impl Timeline {
             .ticks
             .unwrap_or(ev.unrouted_dy.unwrap_or(ev.dy) / POINTS_PER_TICK);
         if ev.mods.ctrl || ev.mods.cmd {
-            s.timeline_vm.zoom(ZOOM_FACTOR.powf(delta));
+            s.today.timeline.zoom(ZOOM_FACTOR.powf(delta));
         } else if ev.mods.shift {
-            s.timeline_vm.scroll_minutes(delta);
+            s.today.timeline.scroll_minutes(delta);
         } else {
-            s.timeline_vm.scroll(delta);
+            s.today.timeline.scroll(delta);
         }
         tx.instant();
         true
@@ -60,7 +60,7 @@ impl Timeline {
         if ev.cancelled {
             return false;
         }
-        s.timeline_vm.zoom(1.0 + ev.delta);
+        s.today.timeline.zoom(1.0 + ev.delta);
         tx.instant();
         true
     }
@@ -213,11 +213,11 @@ fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
             .ticks(Some(1.)),
     );
     rt.frame(0.1);
-    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 5);
+    assert_eq!(rt.state.today.timeline.selected_minute(), 14 * 60 + 5);
     assert!(rt.pinch_wheel(x, y, 48., Some(1.)));
     rt.frame(0.2);
-    assert_eq!(rt.state.timeline_vm.visible_minutes(), 200);
-    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 5);
+    assert_eq!(rt.state.today.timeline.visible_minutes(), 200);
+    assert_eq!(rt.state.today.timeline.selected_minute(), 14 * 60 + 5);
     rt.wheel_event(
         WheelEvent::new(0., -48.)
             .at(x, y)
@@ -229,5 +229,5 @@ fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
             }),
     );
     rt.frame(0.3);
-    assert_eq!(rt.state.timeline_vm.selected_minute(), 14 * 60 + 4);
+    assert_eq!(rt.state.today.timeline.selected_minute(), 14 * 60 + 4);
 }

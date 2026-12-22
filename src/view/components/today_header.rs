@@ -51,7 +51,7 @@ impl TodayHeader {
             .label(label)
             .size_px(40.0, 40.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                s.timer_running = !s.timer_running;
+                s.today.toggle_timer();
                 tx.instant();
             })
             .build(k)
