@@ -176,12 +176,13 @@ mod tests {
 
     #[test]
     fn totals_include_live_and_finished_periods_only_for_today_by_currency() {
-        use crate::viewmodel::today::daily_totals;
+        use crate::viewmodel::today::{daily_duration, daily_totals};
 
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
         let task = Some(TaskId(1));
+        assert_eq!(daily_duration(&[]), Duration::zero());
         assert_eq!(daily_totals(&[]), [(Currency::Usd, 0.)]);
         for at in [start - Duration::days(1), start, start + Duration::hours(1)] {
             vm.toggle_timer(&mut storage, task, at).unwrap();
@@ -194,11 +195,19 @@ mod tests {
                 ParamOverride::Custom(WorkspaceParams::new(36., Currency::Eur)),
             )
             .unwrap();
+        vm.toggle_timer(&mut storage, None, start + Duration::minutes(95))
+            .unwrap();
+        vm.stop_timer(&mut storage, start + Duration::minutes(100))
+            .unwrap();
         let live = start + Duration::hours(2);
         vm.toggle_timer(&mut storage, task, live).unwrap();
         for seconds in [1, 2] {
             let now = live + Duration::seconds(seconds);
             let entries: Vec<_> = vm.entries.entries_at(&storage, now).collect();
+            assert_eq!(
+                daily_duration(&entries),
+                Duration::minutes(65) + Duration::seconds(seconds)
+            );
             let totals = daily_totals(&entries);
             assert_eq!(totals.len(), 2);
             assert_eq!(totals[0], (Currency::Usd, 20.));

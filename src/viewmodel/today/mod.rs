@@ -5,6 +5,6 @@ mod view_model;
 pub use timeline::TimelineViewModel;
 #[cfg(test)]
 pub use timeline_entries::TimelineEntriesViewModel;
-pub use timeline_entries::{TimelineEntry, daily_totals};
+pub use timeline_entries::{TimelineEntry, daily_duration, daily_totals};
 pub(crate) use view_model::TimerError;
 pub use view_model::TodayViewModel;

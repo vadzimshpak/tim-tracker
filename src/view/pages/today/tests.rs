@@ -199,6 +199,8 @@ fn period_times_stay_centered_as_seconds_change() {
     assert!(top + height <= rt.presented("period-0").unwrap().0[1]);
     let [x, _, width, _] = rt.presented("total-today-USD").unwrap().0;
     assert!(width > 0. && x + width <= 580.);
+    let total_time = rt.presented("total-today-duration").unwrap().0;
+    assert!(total_time[2] > 0. && total_time[0] + total_time[2] < x);
     let range = rt.presented("period-range-0").unwrap().0;
     let duration = rt.presented("period-duration-0").unwrap().0;
     assert!(range[1] + range[3] <= duration[1]);
@@ -209,6 +211,7 @@ fn period_times_stay_centered_as_seconds_change() {
         tx.instant();
     });
     rt.frame(1.);
+    assert_eq!(rt.presented("total-today-duration").unwrap().0, total_time);
     assert_eq!(rt.presented("period-range-0").unwrap().0, range);
     assert_eq!(rt.presented("period-duration-0").unwrap().0, duration);
 }

@@ -16,6 +16,10 @@ pub struct TimelineEntry<'a> {
     pub earnings: f64,
 }
 
+pub fn daily_duration(entries: &[TimelineEntry<'_>]) -> Duration {
+    entries.iter().map(|entry| entry.duration).sum()
+}
+
 pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<(Currency, f64)> {
     let mut totals = Vec::new();
     for currency in Currency::ALL {

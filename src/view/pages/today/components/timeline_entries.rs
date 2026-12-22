@@ -3,10 +3,12 @@ use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
-use crate::viewmodel::today::{TimelineEntry, daily_totals};
+use crate::viewmodel::today::{TimelineEntry, daily_duration, daily_totals};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 
 const HEIGHT: f32 = 300.0;
+const TIME_WIDTH: f32 = 148.;
+const AMOUNT_WIDTH: f32 = 108.;
 
 pub struct TimelineEntries;
 
@@ -35,6 +37,10 @@ impl TimelineEntries {
             )
     }
 
+    fn divider(accent: Color) -> El {
+        el().w(1.).h(30.).fill(accent.alpha(0.32))
+    }
+
     fn render_total(entries: &[TimelineEntry<'_>]) -> El {
         let accent = hourly_rate::color();
         let amounts = daily_totals(entries).into_iter().map(|(currency, amount)| {
@@ -46,7 +52,8 @@ impl TimelineEntries {
             .key("total-today")
             .w_full()
             .items_center()
-            .px(16.)
+            .gap(16.)
+            .px(14.)
             .py(12.)
             .radius(8.)
             .fill(accent.alpha(0.08))
@@ -57,7 +64,21 @@ impl TimelineEntries {
                     .font(TextStyle::new(14., 600.))
                     .color(Color::srgb(0xE8EAED)),
             )
-            .child(col().items_end().gap(4.).children(amounts))
+            .child(
+                el().w(TIME_WIDTH).center().child(
+                    TimeDisplay::duration(daily_duration(entries), Color::srgb(0xE8EAED))
+                        .key("total-today-duration")
+                        .font(TextStyle::new(18., 600.)),
+                ),
+            )
+            .child(Self::divider(accent))
+            .child(
+                col()
+                    .min_w(AMOUNT_WIDTH)
+                    .items_end()
+                    .gap(4.)
+                    .children(amounts),
+            )
     }
 
     fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
@@ -98,7 +119,7 @@ impl TimelineEntries {
         let rate = hourly_rate::label(&entry.hourly_rate);
         let earned = format_amount(entry.hourly_rate.currency(), entry.earnings);
         col()
-            .w(108.)
+            .w(AMOUNT_WIDTH)
             .items_end()
             .gap(4.)
             .child(
@@ -128,7 +149,7 @@ impl TimelineEntries {
             .gap(16.0)
             .child(Self::render_path(entry, color))
             .child(Self::render_time(index, entry, color))
-            .child(el().w(1.).h(30.).fill(accent.alpha(0.32)))
+            .child(Self::divider(accent))
             .child(Self::render_amounts(entry, color))
     }
 
@@ -139,7 +160,7 @@ impl TimelineEntries {
             entry.end.format("%H:%M:%S")
         );
         col()
-            .w(148.)
+            .w(TIME_WIDTH)
             .items_center()
             .gap(4.)
             .child(
