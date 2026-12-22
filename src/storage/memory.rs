@@ -405,8 +405,8 @@ mod tests {
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
-                .map(|entry| entry.title)
-                .eq(["Renamed", "Renamed"])
+                .map(|entry| (entry.parents, entry.title))
+                .eq([(Some(["Test", "Project"]), "Renamed"); 2])
         );
         let task = storage.task(FIRST).unwrap();
         let project = storage.project(task.project_id).unwrap();

@@ -2,7 +2,7 @@ use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
 use crate::viewmodel::today::TimelineEntry;
-use rune::{Color, El, ScrollSpec, col, el, row, text};
+use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 
 const HEIGHT: f32 = 300.0;
 
@@ -44,6 +44,28 @@ impl TimelineEntries {
             .child(Self::render_content(entry, accent))
     }
 
+    fn render_path(entry: &TimelineEntry<'_>, color: Color) -> El {
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(4.0)
+            .children(entry.parents.map(|[workspace, project]| {
+                let path = format!("{workspace} › {project}");
+                text(path.clone())
+                    .help(path)
+                    .elide_middle()
+                    .font(TextStyle::new(12., 400.))
+                    .color(color.alpha(0.76))
+            }))
+            .child(
+                text(entry.title.to_owned())
+                    .help(entry.title.to_owned())
+                    .truncate_fade()
+                    .font(TextStyle::new(14., 500.))
+                    .color(color),
+            )
+    }
+
     fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
         let color = Color::srgb(0xE8EAED);
         let range = format!(
@@ -59,12 +81,7 @@ impl TimelineEntries {
             .py(9.0)
             .items_center()
             .gap(16.0)
-            .child(
-                text(entry.title.to_owned())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .color(color),
-            )
+            .child(Self::render_path(entry, color))
             .child(
                 el().w(178.0)
                     .center()

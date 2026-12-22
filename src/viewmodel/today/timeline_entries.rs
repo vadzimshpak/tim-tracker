@@ -5,6 +5,7 @@ use chrono::{DateTime, Duration, Local, NaiveTime};
 pub struct TimelineEntriesViewModel;
 
 pub struct TimelineEntry<'a> {
+    pub parents: Option<[&'a str; 2]>,
     pub title: &'a str,
     pub start: NaiveTime,
     pub end: NaiveTime,
@@ -22,20 +23,25 @@ impl TimelineEntriesViewModel {
             .day(now.date_naive())
             .into_iter()
             .flat_map(|day| day.work_times())
-            .map(move |period| TimelineEntry {
-                title: match period.task_id() {
-                    Some(id) => storage
-                        .task(id)
-                        .map_or("Unknown task", |task| task.title.as_str()),
-                    None => "No task",
-                },
-                start: period.started_at().with_timezone(&Local).time(),
-                end: period
-                    .ended_at()
-                    .map_or(now, |end| end.with_timezone(&Local))
-                    .time(),
-                running: period.is_running(),
-                duration: period.duration_at(now.to_utc()),
+            .map(move |period| {
+                let (parents, title) = match period.task_id() {
+                    Some(id) => match storage.task_path(id) {
+                        Some([workspace, project, task]) => (Some([workspace, project]), task),
+                        None => (None, "Unknown task"),
+                    },
+                    None => (None, "No task"),
+                };
+                TimelineEntry {
+                    parents,
+                    title,
+                    start: period.started_at().with_timezone(&Local).time(),
+                    end: period
+                        .ended_at()
+                        .map_or(now, |end| end.with_timezone(&Local))
+                        .time(),
+                    running: period.is_running(),
+                    duration: period.duration_at(now.to_utc()),
+                }
             })
     }
 }
