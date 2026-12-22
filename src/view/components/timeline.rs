@@ -3,7 +3,7 @@ use crate::view::components::tweaks::ElTweaks;
 use crate::viewmodel::timeline::TimelineViewModel;
 use crate::viewmodel::timeline_entries::TimelineEntry;
 use chrono::Timelike;
-use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el, text};
+use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el};
 
 const HEIGHT: f32 = 172.0;
 const SCALE_TOP: f32 = 44.0;
@@ -84,11 +84,10 @@ impl Timeline {
             let Some((x, length)) = Self::bar_bounds(vm, width, start, end) else {
                 continue;
             };
-            let color = if entry.running { 0x36C987 } else { 0x819AB4 };
             bars = bars.rounded_rect(
                 [SCALE_PADDING + x, 0.0, length, TRACK_HEIGHT],
                 3.0,
-                Color::srgb(color),
+                super::period_color(entry.running),
             );
         }
         canvas(bars)
@@ -190,7 +189,10 @@ impl Timeline {
             .center()
             .scale(0.5 + 0.5 * multiplier)
             .opacity(Self::label_opacity(distance))
-            .child(text(Self::format_time(minute)).color(Color::srgb(0xBBBBBB)))
+            .child(super::time_text(
+                Self::format_time(minute),
+                Color::srgb(0xBBBBBB),
+            ))
     }
 
     fn render_cursor(vm: &TimelineViewModel) -> El {
@@ -215,7 +217,7 @@ impl Timeline {
         el().absolute(center - READOUT_WIDTH / 2.0, READOUT_TOP)
             .size(READOUT_WIDTH, READOUT_HEIGHT)
             .center()
-            .child(text(Self::format_time(minute)).color(color))
+            .child(super::time_text(Self::format_time(minute), color))
     }
 
     fn tick_scale(minutes: i32, offset: i32) -> f32 {

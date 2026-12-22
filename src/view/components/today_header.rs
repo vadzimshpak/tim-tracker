@@ -24,11 +24,11 @@ impl TodayHeader {
             .items_center()
             .gap(12.0)
             .child(Self::render_date(date, k))
-            .children(elapsed.into_iter().map(|duration| {
-                text(super::format_duration(duration))
-                    .key("timer-elapsed")
-                    .color(k.c.text_base)
-            }))
+            .children(
+                elapsed.into_iter().map(|duration| {
+                    super::duration_cell(duration, k.c.text_base).key("timer-elapsed")
+                }),
+            )
             .child(Self::render_timer_button(elapsed.is_some(), k))
     }
 
