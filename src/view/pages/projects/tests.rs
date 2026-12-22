@@ -161,6 +161,50 @@ fn leaving_projects_discards_an_unconfirmed_edit() {
 }
 
 #[test]
+fn clicking_the_selected_task_again_clears_selection_for_the_next_start() {
+    use crate::model::workspace::TaskId;
+    let mut rt = projects_page();
+    let mut time = 0.1;
+    let mut click = |rt: &mut Runtime<State>, key: &str| {
+        rt.click(key);
+        time += 0.3;
+        rt.frame(time);
+    };
+    for key in [
+        "add-workspace",
+        "workspace-1",
+        "add-project",
+        "project-1",
+        "add-task",
+        "task-1",
+    ] {
+        click(&mut rt, key);
+    }
+    assert_eq!(rt.state.selected_task, TaskId(1));
+    click(&mut rt, "task-1");
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(
+        rt.state.storage.task_path(rt.state.selected_task),
+        Some(["Default", "Default", "Unassigned"])
+    );
+    for key in ["task-1", "today", "timeline-play", "projects", "task-1"] {
+        click(&mut rt, key);
+    }
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(
+        rt.state.today.running_task(rt.state.storage.as_ref()),
+        Some(TaskId(1))
+    );
+    for key in ["today", "timeline-play", "timeline-play"] {
+        click(&mut rt, key);
+    }
+    assert_eq!(
+        rt.state.today.running_task(rt.state.storage.as_ref()),
+        Some(TaskId::UNASSIGNED)
+    );
+}
+
+#[test]
 fn task_selection_updates_the_path_and_only_affects_the_next_start() {
     use crate::model::workspace::TaskId;
     let mut rt = projects_page();

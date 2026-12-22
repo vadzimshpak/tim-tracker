@@ -8,7 +8,7 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
     if task.completed {
         return archived_row(task, k);
     }
-    let selected = s.selected_task == task.id;
+    let selected = task.id != TaskId::UNASSIGNED && s.selected_task == task.id;
     let item = ItemId::Task(task.id);
     let title = rename::Title::new(item, &task.title, s.rename.as_ref());
     let id = task.id;
@@ -56,7 +56,10 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
         .a11y_selected(selected)
         .hover(k.c.surface_hover)
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.selected_task = id;
+            if let Err(error) = s.toggle_task_selection(id) {
+                eprintln!("Could not change task selection: {error:?}");
+                return;
+            }
             tx.instant();
         })
 }

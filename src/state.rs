@@ -1,5 +1,5 @@
 pub(crate) mod rate;
-use crate::core::storage::Storage;
+use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::{ItemId, TaskId};
 use crate::storage::memory::MemoryStorage;
 use crate::view::navigation::Page;
@@ -25,6 +25,19 @@ pub struct State {
 }
 
 impl State {
+    pub(crate) fn toggle_task_selection(&mut self, id: TaskId) -> Result<(), StorageError> {
+        let next = if self.selected_task == id {
+            TaskId::UNASSIGNED
+        } else {
+            id
+        };
+        if next == TaskId::UNASSIGNED {
+            ensure_unassigned_task(self.storage.as_mut())?;
+        }
+        self.selected_task = next;
+        Ok(())
+    }
+
     pub(crate) fn complete_task(
         &mut self,
         id: TaskId,
