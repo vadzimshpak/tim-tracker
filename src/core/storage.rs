@@ -1,5 +1,6 @@
 use crate::model::workspace::{
-    ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
+    WorkspaceParams,
 };
 use crate::model::worktime::WorkDay;
 use chrono::{Local, NaiveDate};
@@ -8,6 +9,8 @@ use chrono::{Local, NaiveDate};
 pub enum StorageError {
     MissingWorkspace(WorkspaceId),
     MissingProject(ProjectId),
+    MissingTask(TaskId),
+    EmptyTitle,
     IdExhausted,
 }
 
@@ -50,6 +53,8 @@ pub trait Storage {
             ParamOverride::Inherit => self.project_params(task.project_id),
         }
     }
+
+    fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError>;
 
     fn save_workspace(&mut self, workspace: Workspace);
     fn save_project(&mut self, project: Project) -> Result<(), StorageError>;

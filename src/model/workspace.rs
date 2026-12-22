@@ -12,6 +12,13 @@ pub struct ProjectId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TaskId(pub u64);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemId {
+    Workspace(WorkspaceId),
+    Project(ProjectId),
+    Task(TaskId),
+}
+
 pub enum Currency {
     Usd,
 }

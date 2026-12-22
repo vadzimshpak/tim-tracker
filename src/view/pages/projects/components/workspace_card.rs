@@ -1,5 +1,7 @@
 use super::card;
-use crate::model::workspace::Workspace;
+use super::rename;
+use crate::model::workspace::{ItemId, Workspace};
+use crate::state::RenameDraft;
 use crate::viewmodel::projects::ProjectLevel;
 use rune::{Color, El, Icon};
 use rune_kit::Kit;
@@ -10,9 +12,10 @@ const WORKSPACE: Icon = Icon {
     body: r#"<path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="currentColor"/>"#,
 };
 
-pub fn render(workspace: &Workspace, k: &Kit) -> El {
+pub fn render(workspace: &Workspace, draft: Option<&RenameDraft>, k: &Kit) -> El {
+    let item = ItemId::Workspace(workspace.id);
     card::render(
-        &workspace.title,
+        rename::Title::new(item, &workspace.title, draft),
         ProjectLevel::Projects(workspace.id),
         &WORKSPACE,
         Color::srgb(0x899CFF),

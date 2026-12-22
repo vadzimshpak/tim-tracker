@@ -1,11 +1,19 @@
 use crate::core::storage::Storage;
+use crate::model::workspace::ItemId;
 use crate::storage::memory::MemoryStorage;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
 use crate::viewmodel::today::TodayViewModel;
+use rune::TextEdit;
 use rune_kit::shell::PaneState;
 
+pub(crate) struct RenameDraft {
+    pub item: ItemId,
+    pub editor: TextEdit,
+}
+
 pub struct State {
+    pub(crate) rename: Option<RenameDraft>,
     pub(crate) page: Page,
     pub(crate) sidebar: PaneState,
     pub(crate) projects: ProjectLevel,
@@ -16,6 +24,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            rename: None,
             page: Page::default(),
             sidebar: PaneState::new(240.0).range(180.0, 400.0),
             projects: ProjectLevel::default(),

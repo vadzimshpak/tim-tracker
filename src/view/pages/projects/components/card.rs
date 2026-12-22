@@ -1,10 +1,11 @@
 use super::navigation::navigate;
+use super::rename::Title;
 use crate::viewmodel::projects::ProjectLevel;
-use rune::{Color, El, Icon, col, el, icon, row, text};
+use rune::{Color, El, Icon, col, el, icon, row};
 use rune_kit::{Kit, glyphs};
 
 pub(super) fn render(
-    title: &str,
+    title: Title,
     target: ProjectLevel,
     glyph: &'static Icon,
     accent: Color,
@@ -21,6 +22,7 @@ pub(super) fn render(
         .items_center()
         .child(badge)
         .child(el().grow(1.))
+        .children(title.button(k))
         .child(icon(&glyphs::CHEVRON_RIGHT, 16.).color(k.c.text_muted));
     let face = col()
         .min_w(0.)
@@ -32,11 +34,10 @@ pub(super) fn render(
         .hover(k.c.surface_raised_hover)
         .border_gradient(1., k.c.border_base, k.c.border_muted)
         .child(top)
-        .child(
-            text(title.to_owned())
-                .font(k.ty.body_medium)
-                .color(k.c.text_base)
-                .truncate_fade(),
-        );
-    navigate(face, target)
+        .child(title.render(k.ty.body_medium, k));
+    if title.is_editing() {
+        face
+    } else {
+        navigate(face, target)
+    }
 }

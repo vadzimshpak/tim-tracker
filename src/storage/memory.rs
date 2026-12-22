@@ -1,5 +1,5 @@
 use crate::core::storage::{Storage, StorageError};
-use crate::model::workspace::{Project, ProjectId, Task, TaskId, Workspace, WorkspaceId};
+use crate::model::workspace::{ItemId, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId};
 use crate::model::worktime::WorkDay;
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, HashMap};
@@ -55,6 +55,38 @@ impl Storage for MemoryStorage {
                     .is_some_and(|project| project.workspace_id == id)
             })
             .collect()
+    }
+
+    fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(StorageError::EmptyTitle);
+        }
+        let current = match item {
+            ItemId::Workspace(id) => {
+                &mut self
+                    .workspaces
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingWorkspace(id))?
+                    .title
+            }
+            ItemId::Project(id) => {
+                &mut self
+                    .projects
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingProject(id))?
+                    .title
+            }
+            ItemId::Task(id) => {
+                &mut self
+                    .tasks
+                    .get_mut(&id)
+                    .ok_or(StorageError::MissingTask(id))?
+                    .title
+            }
+        };
+        title.clone_into(current);
+        Ok(())
     }
 
     fn save_workspace(&mut self, workspace: Workspace) {
@@ -259,7 +291,7 @@ mod tests {
         storage.save_task(task(FIRST, "Original")).unwrap();
         storage.today_mut().add_work_time(WorkTime::start(FIRST));
         storage.today_mut().add_work_time(WorkTime::start(FIRST));
-        storage.save_task(task(FIRST, "Renamed")).unwrap();
+        storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
