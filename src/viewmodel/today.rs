@@ -30,6 +30,13 @@ pub struct TodayViewModel {
 }
 
 impl TodayViewModel {
+    pub fn timer_path<'a>(&self, storage: &'a dyn Storage) -> Option<[&'a str; 3]> {
+        let task = storage.task(TIMER_TASK)?;
+        let project = storage.project(task.project_id)?;
+        let workspace = storage.workspace(project.workspace_id)?;
+        Some([&workspace.title, &project.title, &task.title])
+    }
+
     pub fn is_timer_running(&self) -> bool {
         self.timer.is_some()
     }
@@ -161,13 +168,22 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
+        assert_eq!(vm.timer_path(&storage), None);
         vm.toggle_timer(&mut storage, start).unwrap();
+        assert_eq!(
+            vm.timer_path(&storage),
+            Some(["Default", "Default", "Без задачи"])
+        );
         assert_eq!(vm.timeline.selected_minute(), 555);
         vm.follow_clock(&mut storage, start + Duration::minutes(1))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
         let stop = start + Duration::minutes(2);
         vm.toggle_timer(&mut storage, stop).unwrap();
+        assert_eq!(
+            vm.timer_path(&storage),
+            Some(["Default", "Default", "Без задачи"])
+        );
         vm.follow_clock(&mut storage, stop + Duration::minutes(5))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 557);

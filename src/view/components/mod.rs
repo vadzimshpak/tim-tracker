@@ -6,3 +6,4 @@ pub mod timeline;
 pub mod timeline_entries;
 pub mod today_header;
 pub mod tweaks;
+pub mod workspace_path;
