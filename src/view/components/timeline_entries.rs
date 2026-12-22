@@ -9,9 +9,15 @@ const HEIGHT: f32 = 300.0;
 pub struct TimelineEntries;
 
 impl TimelineEntries {
+    const VIEWPORT: &'static str = "timeline_entries-viewport";
+
+    pub(super) fn scroll_to_latest(tx: &mut rune::Tx) {
+        tx.scroll_to_bottom_instant(Self::VIEWPORT);
+    }
+
     pub fn render(entries: &[TimelineEntry<'_>]) -> El {
         col()
-            .key("timeline_entries-viewport")
+            .key(Self::VIEWPORT)
             .w_full()
             .h(HEIGHT)
             .tweak_standard_round()

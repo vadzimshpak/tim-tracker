@@ -23,6 +23,42 @@ pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
 }
 
 #[test]
+fn starting_timer_reveals_the_new_period_in_a_long_list() {
+    use rune::{Env, Runtime};
+
+    let mut state = crate::init();
+    state.page = crate::Page::Today;
+    let now = chrono::Local::now();
+    for _ in 0..12 {
+        state
+            .today
+            .toggle_timer(state.storage.as_mut(), now)
+            .unwrap();
+        state
+            .today
+            .toggle_timer(state.storage.as_mut(), now)
+            .unwrap();
+    }
+    let mut rt = Runtime::new(
+        state,
+        crate::mainview::view,
+        (1000., 800.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.02);
+    let [_, top, _, height] = rt.presented("timeline_entries-viewport").unwrap().0;
+    assert!(
+        rt.presented("period-11")
+            .is_none_or(|(rect, _)| rect[1] >= top + height)
+    );
+    rt.click("timeline-play");
+    rt.frame(0.1);
+    let [_, y, _, h] = rt.presented("period-12").unwrap().0;
+    assert!(y >= top && y + h <= top + height + 0.1);
+}
+
+#[test]
 fn timer_records_a_period_and_locks_timeline_until_stop() {
     use rune::{Env, Runtime, WheelEvent};
 
