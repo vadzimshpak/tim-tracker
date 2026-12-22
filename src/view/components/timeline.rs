@@ -1,7 +1,7 @@
 use crate::State;
 use crate::view::components::tweaks::ElTweaks;
 use crate::viewmodel::timeline::TimelineViewModel;
-use rune::{Color, El, MagnifyEvent, Tx, WheelEvent, el, text};
+use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el, text};
 
 const HEIGHT: f32 = 172.0;
 const SCALE_TOP: f32 = 44.0;
@@ -66,7 +66,7 @@ impl Timeline {
     }
 
     fn render_scale(vm: &TimelineViewModel) -> El {
-        let mut scale = el()
+        let scale = el()
             .key("timeline-scale")
             .absolute(0.0, SCALE_TOP)
             .w_full()
@@ -80,17 +80,27 @@ impl Timeline {
         let start = vm.start_minute();
         let step = width / minutes as f32;
         let (tick_interval, label_interval) = Self::intervals(step);
+        let mut ticks = Shape::with_capacity((minutes / tick_interval + 1) as usize);
+        let mut labels = Vec::with_capacity((minutes / label_interval + 1) as usize);
         for minute in vm.visible_day_minutes().filter(|m| m % tick_interval == 0) {
             let offset = minute - start;
             let x = SCALE_PADDING + offset as f32 * step;
             let multiplier = Self::tick_scale(minutes, offset);
-            scale = scale.child(Self::render_tick(minute, x, multiplier));
+            ticks = Self::draw_tick(ticks, minute, x, multiplier);
             if minute % label_interval == 0 {
                 let distance = (x - vm.viewport_width / 2.0).abs();
-                scale = scale.child(Self::render_label(minute, x, multiplier, distance));
+                labels.push(Self::render_label(minute, x, multiplier, distance));
             }
         }
         scale
+            .child(
+                canvas(ticks)
+                    .key("timeline-ticks")
+                    .absolute(0.0, 0.0)
+                    .size(vm.viewport_width, SCALE_HEIGHT)
+                    .a11y_hidden(),
+            )
+            .children(labels)
     }
 
     fn intervals(step: f32) -> (i32, i32) {
@@ -105,7 +115,7 @@ impl Timeline {
         (tick, label)
     }
 
-    fn render_tick(minute: i32, x: f32, multiplier: f32) -> El {
+    fn draw_tick(ticks: Shape, minute: i32, x: f32, multiplier: f32) -> Shape {
         let (height, width, color) = match minute % 60 {
             0 => (30.0, 2.0, 0xDDDDDD),
             30 => (24.0, 1.5, 0xAAAAAA),
@@ -114,16 +124,18 @@ impl Timeline {
         };
         let width = width * multiplier;
         let height = height * multiplier;
-        el().absolute(x - width / 2.0, TICK_BASELINE - height)
-            .size(width, height)
-            .fill(Color::srgb(color))
+        ticks.rect(
+            [x - width / 2.0, TICK_BASELINE - height, width, height],
+            Color::srgb(color),
+        )
     }
 
     fn render_label(minute: i32, x: f32, multiplier: f32, distance: f32) -> El {
         const LABEL_TOP: f32 = 12.0;
         const EDGE_DROP: f32 = 5.0;
         let y = LABEL_TOP + EDGE_DROP * (1.0 - multiplier);
-        el().absolute(x - LABEL_WIDTH / 2.0, y)
+        el().key(format!("timeline-label-{minute}"))
+            .absolute(x - LABEL_WIDTH / 2.0, y)
             .size(LABEL_WIDTH, LABEL_HEIGHT)
             .center()
             .scale(0.5 + 0.5 * multiplier)
@@ -191,6 +203,27 @@ fn labels_fade_near_the_cursor() {
 }
 
 #[test]
+fn tick_canvas_matches_the_scale_and_keeps_the_center_label_aligned() {
+    use rune::{Env, Runtime};
+
+    let mut state = crate::init();
+    state.page = crate::Page::Today;
+    let mut rt = Runtime::new(
+        state,
+        crate::mainview::view,
+        (1000., 600.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.02);
+    let scale = rt.presented("timeline-scale").unwrap().0;
+    let ticks = rt.presented("timeline-ticks").unwrap().0;
+    assert_eq!(ticks, scale);
+    let [x, _, width, _] = rt.presented("timeline-label-840").unwrap().0;
+    assert!((x + width / 2.0 - (scale[0] + scale[2] / 2.0)).abs() < 1.0);
+}
+
+#[test]
 fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
     use rune::{Env, Mods, Runtime, WheelEvent};
 
@@ -230,4 +263,52 @@ fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
     );
     rt.frame(0.3);
     assert_eq!(rt.state.today.timeline.selected_minute(), 14 * 60 + 4);
+}
+
+#[test]
+#[ignore = "manual benchmark: cargo test --release profile_timeline -- --ignored --nocapture"]
+fn profile_timeline() {
+    use rune::{Env, Runtime};
+    use std::time::Instant;
+
+    for (width, zoom) in [(1000., 1.), (1600., 0.5), (1000., 4.)] {
+        let mut state = crate::init();
+        state.page = crate::Page::Today;
+        state.today.timeline.zoom(zoom);
+        let mut rt = Runtime::new(
+            state,
+            crate::mainview::view,
+            (width, 600.),
+            Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.frame(0.01);
+        let [left, top, w, h] = rt.presented("timeline-viewport").unwrap().0;
+        let mut samples = Vec::with_capacity(600);
+        for i in 0..660 {
+            let ticks = if i % 60 < 30 { 1. } else { -1. };
+            let event = WheelEvent::new(0., ticks * 48.)
+                .at(left + w / 2., top + h / 2.)
+                .notch(true)
+                .ticks(Some(ticks));
+            let start = Instant::now();
+            rt.wheel_event(event);
+            rt.frame(1.0 / 60.0);
+            let elapsed = start.elapsed();
+            if i >= 60 {
+                samples.push(elapsed);
+            }
+            if i % 60 == 29 {
+                assert_eq!(rt.state.today.timeline.selected_minute(), 990);
+            }
+        }
+        assert_eq!(rt.state.today.timeline.selected_minute(), 840);
+        samples.sort_unstable();
+        println!(
+            "width={width} minutes={} median={:?} p95={:?}",
+            rt.state.today.timeline.visible_minutes(),
+            samples[300],
+            samples[569]
+        );
+    }
 }
