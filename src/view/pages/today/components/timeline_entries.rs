@@ -42,7 +42,7 @@ impl TimelineEntries {
             .fill(accent.alpha(opacity))
             .radius(8.0)
             .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
-            .child(Self::render_content(entry, accent))
+            .child(Self::render_content(index, entry, accent))
     }
 
     fn render_path(entry: &TimelineEntry<'_>, color: Color) -> El {
@@ -74,25 +74,26 @@ impl TimelineEntries {
             entry.hourly_rate.currency().symbol(),
             entry.earnings
         );
-        row()
-            .w_full()
-            .items_center()
-            .justify_end()
-            .gap(16.)
+        col()
+            .w(108.)
+            .items_end()
+            .gap(4.)
             .child(
-                text(rate)
-                    .color(color.alpha(0.8))
+                text(rate.clone())
+                    .help(rate)
+                    .color(color.alpha(0.76))
                     .font(TextStyle::new(12., 400.))
                     .truncate_fade(),
             )
             .child(
-                TimeDisplay::render(earned, hourly_rate::color())
+                TimeDisplay::render(earned.clone(), hourly_rate::color())
+                    .help(earned)
                     .font(TextStyle::new(14., 600.))
                     .truncate_fade(),
             )
     }
 
-    fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
+    fn render_content(index: usize, entry: &TimelineEntry<'_>, accent: Color) -> El {
         let color = Color::srgb(0xE8EAED);
         row()
             .w_full()
@@ -103,30 +104,30 @@ impl TimelineEntries {
             .items_center()
             .gap(16.0)
             .child(Self::render_path(entry, color))
-            .child(
-                col()
-                    .w(278.)
-                    .gap(4.)
-                    .child(Self::render_time(entry, color))
-                    .child(Self::render_amounts(entry, color)),
-            )
+            .child(Self::render_time(index, entry, color))
+            .child(el().w(1.).h(30.).fill(accent.alpha(0.32)))
+            .child(Self::render_amounts(entry, color))
     }
 
-    fn render_time(entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_time(index: usize, entry: &TimelineEntry<'_>, color: Color) -> El {
         let range = format!(
             "{} \u{2013} {}",
             entry.start.format("%H:%M:%S"),
             entry.end.format("%H:%M:%S")
         );
-        row()
-            .w_full()
+        col()
+            .w(148.)
             .items_center()
-            .gap(16.)
+            .gap(4.)
             .child(
-                el().w(178.0)
-                    .center()
-                    .child(TimeDisplay::render(range, color)),
+                TimeDisplay::render(range, color.alpha(0.76))
+                    .key(format!("period-range-{index}"))
+                    .font(TextStyle::new(12., 400.)),
             )
-            .child(TimeDisplay::duration_cell(entry.duration, color))
+            .child(
+                TimeDisplay::duration(entry.duration, color)
+                    .key(format!("period-duration-{index}"))
+                    .font(TextStyle::new(14., 600.)),
+            )
     }
 }

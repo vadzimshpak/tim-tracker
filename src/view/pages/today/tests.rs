@@ -166,3 +166,44 @@ fn space_toggles_once_per_press_on_today() {
     assert_eq!(periods.len(), 1);
     assert!(!periods[0].is_running());
 }
+
+#[test]
+fn period_times_stay_centered_as_seconds_change() {
+    use super::components::timeline_entries::TimelineEntries;
+    use crate::viewmodel::today::TimelineEntry;
+    use chrono::{Duration, NaiveTime};
+    use rune::{Env, Runtime};
+
+    let mut rt = Runtime::new(
+        11_i64,
+        |seconds, _| {
+            let start = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+            let duration = Duration::seconds(*seconds);
+            TimelineEntries::render(&[TimelineEntry {
+                parents: Some(["Workspace 1", "Project 1"]),
+                title: "Task 1",
+                start,
+                end: start + duration,
+                running: true,
+                duration,
+                hourly_rate: Default::default(),
+                earnings: 0.,
+            }])
+        },
+        (580., 320.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    let range = rt.presented("period-range-0").unwrap().0;
+    let duration = rt.presented("period-duration-0").unwrap().0;
+    assert!(range[1] + range[3] <= duration[1]);
+    let center = |rect: [f32; 4]| rect[0] + rect[2] / 2.;
+    assert!((center(range) - center(duration)).abs() < 1.);
+    rt.update(|seconds, tx| {
+        *seconds = 58;
+        tx.instant();
+    });
+    rt.frame(1.);
+    assert_eq!(rt.presented("period-range-0").unwrap().0, range);
+    assert_eq!(rt.presented("period-duration-0").unwrap().0, duration);
+}

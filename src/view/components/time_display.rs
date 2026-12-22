@@ -8,10 +8,12 @@ impl TimeDisplay {
         text(value).font_features([(*b"tnum", 1)]).color(color)
     }
 
+    pub fn duration(duration: Duration, color: Color) -> El {
+        Self::render(format_duration(duration), color)
+    }
+
     pub fn duration_cell(duration: Duration, color: Color) -> El {
-        el().w(84.0)
-            .center()
-            .child(Self::render(format_duration(duration), color))
+        el().w(84.0).center().child(Self::duration(duration, color))
     }
 }
 
