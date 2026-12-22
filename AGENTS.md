@@ -31,3 +31,13 @@
 - Avoid deeply nested UI trees.
 - Prefer reusable components.
 - Keep visual calculations inside the View.
+
+# Component Organization
+
+- Keep page-specific UI in `src/view/pages/<page>/components/` and compose the page in `page.rs`.
+- Keep page components private to their page and re-export the page's `render` function.
+- Keep shared UI in `src/view/components/`. Start new components locally and promote them when another page needs them.
+- Keep application shell components in `src/view/layout/`.
+- Avoid redundant page prefixes in local component names.
+- Limit `mod.rs` files to module declarations and re-exports.
+- Group related ViewModels under `src/viewmodel/<page>/` and keep them independent of the View.

@@ -1,5 +1,7 @@
-use super::*;
+use crate::model::workspace::{ProjectId, WorkspaceId};
+use crate::state::State;
 use crate::view::navigation::Page;
+use crate::viewmodel::projects::ProjectLevel;
 use rune::{Env, Runtime};
 
 fn projects_page() -> Runtime<State> {
