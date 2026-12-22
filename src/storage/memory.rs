@@ -2,23 +2,19 @@ use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::{Project, ProjectId, Task, TaskId, Workspace, WorkspaceId};
 use crate::model::worktime::WorkDay;
 use chrono::{Local, NaiveDate};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 pub struct MemoryStorage {
     workspaces: HashMap<WorkspaceId, Workspace>,
     projects: HashMap<ProjectId, Project>,
     tasks: HashMap<TaskId, Task>,
-    days: Vec<WorkDay>,
+    days: BTreeMap<NaiveDate, WorkDay>,
 }
 
 impl MemoryStorage {
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
-        if let Some(index) = self.days.iter().position(|day| day.date() == date) {
-            return &mut self.days[index];
-        }
-        self.days.push(WorkDay::new(date));
-        self.days.last_mut().unwrap()
+        self.days.entry(date).or_insert_with(|| WorkDay::new(date))
     }
 }
 
@@ -60,8 +56,7 @@ impl Storage for MemoryStorage {
     }
 
     fn today(&self) -> Option<&WorkDay> {
-        let date = Local::now().date_naive();
-        self.days.iter().find(|day| day.date() == date)
+        self.days.get(&Local::now().date_naive())
     }
 
     fn today_mut(&mut self) -> &mut WorkDay {
@@ -203,6 +198,24 @@ mod tests {
     }
 
     #[test]
+    fn days_are_unique_and_chronological_across_years() {
+        let mut storage = MemoryStorage::new();
+        let december = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let january = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        storage.day_mut(january);
+        storage.day_mut(december);
+        storage.day_mut(january);
+
+        assert!(
+            storage
+                .days
+                .values()
+                .map(WorkDay::date)
+                .eq([december, january])
+        );
+    }
+
+    #[test]
     fn today_reuses_one_day_and_keeps_periods_in_order() {
         let mut storage = storage_with_project();
         storage.save_task(task(FIRST, "First")).unwrap();
@@ -231,6 +244,6 @@ mod tests {
                 .eq(["First", "Second"])
         );
         assert_eq!(storage.days.len(), 2);
-        assert_eq!(storage.day_mut(yesterday).work_times()[0].task_id(), SECOND);
+        assert_eq!(storage.days[&yesterday].work_times()[0].task_id(), SECOND);
     }
 }
