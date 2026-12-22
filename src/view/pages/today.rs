@@ -102,3 +102,48 @@ fn returning_to_today_preserves_timer_and_timeline() {
     assert_eq!(rt.state.today.timeline.selected_minute(), selected);
     assert_eq!(rt.state.today.timeline.visible_minutes(), 120);
 }
+
+#[test]
+fn space_toggles_once_per_press_on_today() {
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+
+    let mut rt = Runtime::new(
+        crate::init(),
+        crate::mainview::view,
+        (1000., 600.),
+        Env::new(true, 1.),
+    );
+    let space = || KeyEvent {
+        key: Key::Text(" ".into()),
+        mods: Mods::NONE,
+    };
+    rt.frame(0.);
+    rt.key(space());
+    rt.frame(0.1);
+    assert!(!rt.state.today.is_timer_running());
+
+    rt.update(|state, tx| {
+        state.page = crate::Page::Today;
+        tx.instant();
+    });
+    rt.frame(0.2);
+    let mut modified = space();
+    modified.mods.shift = true;
+    rt.key(modified);
+    rt.frame(0.3);
+    assert!(!rt.state.today.is_timer_running());
+
+    rt.key(space());
+    rt.frame(0.4);
+    assert!(rt.state.today.is_timer_running());
+    rt.repeat_key(space());
+    rt.frame(0.5);
+    assert!(rt.state.today.is_timer_running());
+    rt.key_up(space());
+    rt.key(space());
+    rt.frame(0.6);
+    assert!(!rt.state.today.is_timer_running());
+    let periods = rt.state.storage.today().unwrap().work_times();
+    assert_eq!(periods.len(), 1);
+    assert!(!periods[0].is_running());
+}

@@ -1,7 +1,7 @@
 use super::time_display::TimeDisplay;
 use crate::State;
 use chrono::{Duration, Local, NaiveDate};
-use rune::{Color, El, Icon, TextStyle, icon, row, text};
+use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 static PLAY: Icon = Icon {
@@ -55,24 +55,35 @@ impl TodayHeader {
             .variant(IconButtonVariant::Ghost)
             .label(label)
             .size_px(40.0, 40.0)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                let now = Local::now();
-                if let Err(error) = s.today.toggle_timer(s.storage.as_mut(), now) {
-                    eprintln!("Timer toggle failed: {error:?}");
-                    return;
-                }
-                if s.today.is_timer_running() {
-                    tx.wake_at_unix_key(crate::TIMER_WAKE, (now.timestamp() + 1) * 1000);
-                } else {
-                    tx.cancel_wake(crate::TIMER_WAKE);
-                }
-                tx.instant();
-            })
+            .on_press(Self::toggle_timer)
             .build(k)
             .fill(background)
             .radius(8.0)
             .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
             .key("timeline-play")
+            .on_menu_shortcut(|state, event, tx| {
+                if event.mods != Mods::NONE
+                    || !matches!(&event.key, Key::Text(value) if value == " ")
+                {
+                    return false;
+                }
+                Self::toggle_timer(state, tx);
+                true
+            })
+    }
+
+    fn toggle_timer(s: &mut State, tx: &mut rune::Tx) {
+        let now = Local::now();
+        if let Err(error) = s.today.toggle_timer(s.storage.as_mut(), now) {
+            eprintln!("Timer toggle failed: {error:?}");
+            return;
+        }
+        if s.today.is_timer_running() {
+            tx.wake_at_unix_key(crate::TIMER_WAKE, (now.timestamp() + 1) * 1000);
+        } else {
+            tx.cancel_wake(crate::TIMER_WAKE);
+        }
+        tx.instant();
     }
 
     fn render_timer_face(glyph: &'static Icon) -> El {
