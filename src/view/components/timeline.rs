@@ -5,21 +5,17 @@ use rune::{Color, El, el, text};
 
 const HEIGHT: f32 = 172.0;
 
-#[derive(Default)]
-pub struct Timeline {
-    width: f32,
-}
-
+pub struct Timeline;
 
 impl Timeline {
-    pub fn render(&self, vm: &TimelineViewModel) -> El {
+    pub fn render(vm: &TimelineViewModel) -> El {
         el()
             .key("timeline-viewport")
             .w_full()
             .h(HEIGHT)
             .tweak_standard_round()
             .on_layout(|s: &mut State, [_, _, width, _]| {
-                s.timeline.width = width;
+                s.timeline_vm.viewport_width = width;
             })
             .hit()
             .on_wheel(|s: &mut State, ev, tx| {
@@ -29,11 +25,11 @@ impl Timeline {
                 tx.instant();
                 true
             })
-            .child(self.render_scale(vm))
-            .child(self.render_cursor(vm))
+            .child(Self::render_scale(vm))
+            .child(Self::render_cursor(vm))
     }
 
-    fn render_scale(&self, vm: &TimelineViewModel) -> El {
+    fn render_scale(vm: &TimelineViewModel) -> El {
         let mut scale = el()
             .key("timeline-scale")
             .absolute(0., 44.)
@@ -43,11 +39,11 @@ impl Timeline {
         let padding = 32.;
         let minutes = vm.visible_minutes(); // Scaling
 
-        if self.width <= padding * 2.0 {
+        if vm.viewport_width <= padding * 2.0 {
             return scale;
         }
 
-        let step = (self.width - padding * 2.0) / minutes as f32;
+        let step = (vm.viewport_width - padding * 2.0) / minutes as f32;
 
         for i in 0..=minutes {
             let x = padding + i as f32 * step;
@@ -61,7 +57,7 @@ impl Timeline {
                 _ => (8., 1.0, 0x555555)
             };
 
-            let multiplier = self.calc_scale_multiplier(minutes, i);
+            let multiplier = Self::calc_scale_multiplier(minutes, i);
             let width = width * multiplier;
             let height = height * multiplier;
 
@@ -73,7 +69,7 @@ impl Timeline {
             );
 
             if minute % 30 == 0 {
-                let opacity = self.calc_label_opacity(x);
+                let opacity = Self::calc_label_opacity(x, vm.viewport_width / 2.0);
 
                 scale = scale.child(
                     el()
@@ -83,7 +79,7 @@ impl Timeline {
                         .scale(0.5 + 0.5 * multiplier)
                         .opacity(opacity)
                         .child(
-                            text(self.time(minute))
+                            text(Self::time(minute))
                                 .color(Color::srgb(0xBBBBBB))
                         )
                 )
@@ -93,8 +89,8 @@ impl Timeline {
         scale
     }
 
-    fn render_cursor(&self, vm: &TimelineViewModel) -> El {
-        let center = self.width / 2.0;
+    fn render_cursor(vm: &TimelineViewModel) -> El {
+        let center = vm.viewport_width / 2.0;
         let color = Color::srgb(0xFF4545);
 
         let line_width = 2.0;
@@ -118,20 +114,19 @@ impl Timeline {
                     .size(80., 28.)
                     .center()
                     .child(
-                        text(self.time(vm.selected_minute()))
+                        text(Self::time(vm.selected_minute()))
                             .color(color)
                     )
             )
     }
 
-    fn calc_scale_multiplier(&self, minutes: i32, i: i32) -> f32 {
+    fn calc_scale_multiplier(minutes: i32, i: i32) -> f32 {
         let x = 2.0 * i as f32 / minutes as f32 - 1.0;
 
         1.0 - 0.7 * x.powi(2)
     }
 
-    fn calc_label_opacity(&self, x: f32) -> f32 {
-        let center = self.width / 2.;
+    fn calc_label_opacity(x: f32, center: f32) -> f32 {
         let distance = (x - center).abs();
 
         let fade_start = 15.;
@@ -142,7 +137,7 @@ impl Timeline {
         t * t * (3. - 2. * t)
     }
     
-    fn time(&self, minute: i32) -> String {
+    fn time(minute: i32) -> String {
         format!("{:02}:{:02}", minute / 60, minute % 60)
     }
 }

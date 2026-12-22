@@ -1,6 +1,7 @@
 ﻿const LAST: i32 = 24 * 60 - 1;
 
 pub struct TimelineViewModel {
+    pub(crate) viewport_width: f32,
     start_minute: i32,
     remainder: f32,
     scale: f32,
@@ -10,6 +11,7 @@ pub struct TimelineViewModel {
 impl Default for TimelineViewModel {
     fn default() -> Self {
         Self {
+            viewport_width: 0.0,
             start_minute: 12 * 60,
             remainder: 0.0,
             scale: 2.0,

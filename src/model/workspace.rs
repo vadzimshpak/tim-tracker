@@ -8,6 +8,12 @@ pub struct WorkspaceParams {
     currency: Currency,
 }
 
+impl WorkspaceParams {
+    pub fn new(rate: f64, currency: Currency) -> Self {
+        Self { rate, currency }
+    }
+}
+
 pub enum WorkspaceParamsMode {
     Inherit,
     Custom

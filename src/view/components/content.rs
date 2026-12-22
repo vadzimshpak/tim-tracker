@@ -1,4 +1,4 @@
-﻿use crate::{Page, State};
+use crate::{Page, State};
 use rune::El;
 
 use crate::view::pages::dashboard;
@@ -8,9 +8,41 @@ use crate::view::pages::today;
 
 pub fn render(s: &State, k: &rune_kit::Kit) -> El {
     match s.page {
-        Page::Dashboard => dashboard::render(),
-        Page::Today => today::render(s, k),
-        Page::Projects => projects::render(),
-        Page::Settings => settings::render(),
+        Page::Dashboard => dashboard::render().key("page-dashboard"),
+        Page::Today => today::render(s, k).key("page-today"),
+        Page::Projects => projects::render().key("page-projects"),
+        Page::Settings => settings::render().key("page-settings"),
+    }
+}
+
+#[test]
+fn switching_pages_preserves_element_identity() {
+    use rune::{Env, Runtime};
+
+    let mut rt = Runtime::new(
+        crate::init(),
+        crate::mainview::view,
+        (1000., 600.),
+        Env::new(true, 1.),
+    );
+    rt.enable_key_warnings();
+    rt.frame(0.);
+    for (i, page) in [
+        Page::Today,
+        Page::Projects,
+        Page::Settings,
+        Page::Today,
+        Page::Dashboard,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rt.update(|s, tx| {
+            s.page = page;
+            tx.instant();
+        });
+        rt.frame((i + 1) as f64);
+        let warnings = rt.key_warnings().unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 }

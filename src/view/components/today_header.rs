@@ -1,0 +1,72 @@
+use crate::State;
+use chrono::Local;
+use rune::{Color, El, Icon, TextStyle, icon, row, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit};
+
+static PLAY: Icon = Icon {
+    name: "timeline-play",
+    view: 16.0,
+    body: r#"<path d="M3 2 L14 8 L3 14 Z" fill="currentColor"/>"#,
+};
+
+static STOP: Icon = Icon {
+    name: "timeline-stop",
+    view: 16.0,
+    body: r#"<rect x="2" y="2" width="12" height="12" rx="1.5" fill="currentColor"/>"#,
+};
+
+pub struct TodayHeader;
+
+impl TodayHeader {
+    pub fn render(running: bool, k: &Kit) -> El {
+        row()
+            .w_full()
+            .items_center()
+            .child(Self::render_date(k))
+            .child(Self::render_timer_button(running, k))
+    }
+
+    fn render_date(k: &Kit) -> El {
+        text(Local::now().format("Today, %B %-d, %Y").to_string())
+            .key("today-date")
+            .font(TextStyle {
+                size: 18.0,
+                line_height: 24.0,
+                ..k.ty.body_medium
+            })
+            .color(k.c.text_base)
+            .grow(1.0)
+            .min_w(0.0)
+    }
+
+    fn render_timer_button(running: bool, k: &Kit) -> El {
+        let (glyph, label, background) = if running {
+            (&STOP, "Stop", Color::srgb(0xD63642))
+        } else {
+            (&PLAY, "Play", Color::srgb(0x13834F))
+        };
+
+        IconButton::from_el(Self::render_timer_face(glyph))
+            .variant(IconButtonVariant::Ghost)
+            .label(label)
+            .size_px(40.0, 40.0)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                s.timer_running = !s.timer_running;
+                tx.instant();
+            })
+            .build(k)
+            .fill(background)
+            .radius(8.0)
+            .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
+            .key("timeline-play")
+    }
+
+    fn render_timer_face(glyph: &'static Icon) -> El {
+        row()
+            .size(36.0, 36.0)
+            .radius(6.0)
+            .border_gradient(1.0, Color::WHITE.alpha(0.55), Color::WHITE.alpha(0.1))
+            .center()
+            .child(icon(glyph, 18.0).color(Color::WHITE))
+    }
+}
