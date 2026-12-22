@@ -1,5 +1,5 @@
 use super::time_display::TimeDisplay;
-use crate::State;
+use crate::state::State;
 use crate::view::components::tweaks::ElTweaks;
 #[cfg(test)]
 use crate::view::navigation::Page;
@@ -268,7 +268,7 @@ fn tick_canvas_matches_the_scale_and_keeps_the_center_label_aligned() {
     };
     let mut rt = Runtime::new(
         state,
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );
@@ -291,7 +291,7 @@ fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
     };
     let mut rt = Runtime::new(
         state,
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );
@@ -339,7 +339,7 @@ fn profile_timeline() {
         state.today.timeline.zoom(zoom);
         let mut rt = Runtime::new(
             state,
-            crate::mainview::view,
+            crate::view::mainview::view,
             (width, 600.),
             Env::new(true, 1.),
         );

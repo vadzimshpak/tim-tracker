@@ -1,6 +1,6 @@
 use super::time_display::TimeDisplay;
 use super::timeline_entries::TimelineEntries;
-use crate::State;
+use crate::state::State;
 use crate::view::timer;
 use chrono::{Duration, Local, NaiveDate};
 use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};

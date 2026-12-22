@@ -14,6 +14,10 @@ pub struct WorkTime {
     ended_at: Option<DateTime<Utc>>,
 }
 
+#[expect(
+    dead_code,
+    reason = "The timer supplies its own timestamps instead of using the clock helpers"
+)]
 impl WorkTime {
     pub fn start(task_id: TaskId) -> Self {
         Self::start_at(task_id, Utc::now())
@@ -69,6 +73,13 @@ impl WorkTime {
 }
 
 pub struct WorkDay {
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "The calendar date is currently read only in tests"
+        )
+    )]
     date: NaiveDate,
     work_times: Vec<WorkTime>,
 }
@@ -87,6 +98,13 @@ impl WorkDay {
         }
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "The calendar date is currently read only in tests"
+        )
+    )]
     pub fn date(&self) -> NaiveDate {
         self.date
     }

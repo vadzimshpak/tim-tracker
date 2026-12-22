@@ -1,4 +1,4 @@
-use crate::State;
+use crate::state::State;
 use crate::view::components::{content, sidebar, workspace_path};
 use rune::{Cx, El};
 use rune_kit::shell::Toolbar;

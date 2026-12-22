@@ -122,7 +122,7 @@ mod tests {
         Workspace {
             id: WORKSPACE,
             title: "Test".into(),
-            params: WorkspaceParams::new(rate, Currency::USD),
+            params: WorkspaceParams::new(rate, Currency::Usd),
         }
     }
 
@@ -219,10 +219,10 @@ mod tests {
     fn task_can_override_project_settings_and_return_to_inheritance() {
         let mut storage = storage_with_project();
         let mut project = project();
-        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::USD));
+        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::Usd));
         storage.save_project(project).unwrap();
         let mut custom = task(FIRST, "First");
-        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::USD));
+        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::Usd));
         storage.save_task(custom).unwrap();
         assert_eq!(storage.task_params(FIRST).unwrap().rate(), 0.0);
         assert_eq!(storage.project_params(PROJECT).unwrap().rate(), 20.0);

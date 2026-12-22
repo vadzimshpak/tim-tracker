@@ -1,3 +1,8 @@
+#![expect(
+    dead_code,
+    reason = "Workspace settings and task details await UI support"
+)]
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorkspaceId(pub u64);
 
@@ -8,7 +13,7 @@ pub struct ProjectId(pub u64);
 pub struct TaskId(pub u64);
 
 pub enum Currency {
-    USD,
+    Usd,
 }
 
 pub struct WorkspaceParams {

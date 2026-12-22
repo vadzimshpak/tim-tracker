@@ -11,6 +11,10 @@ use chrono::{DateTime, Local, NaiveDate};
 const TIMER_TASK: TaskId = TaskId(0);
 
 #[derive(Debug)]
+#[expect(
+    dead_code,
+    reason = "The UI currently logs the inner errors through Debug"
+)]
 pub enum TimerError {
     Storage(StorageError),
     Period(WorkTimeError),
@@ -137,7 +141,7 @@ fn ensure_timer_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
         storage.save_workspace(Workspace {
             id: workspace_id,
             title: "Default".into(),
-            params: WorkspaceParams::new(0.0, Currency::USD),
+            params: WorkspaceParams::new(0.0, Currency::Usd),
         });
     }
     if storage.project(project_id).is_none() {

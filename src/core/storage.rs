@@ -10,6 +10,13 @@ pub enum StorageError {
     MissingProject(ProjectId),
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "Some storage queries are currently only exercised by tests"
+    )
+)]
 pub trait Storage {
     /// Storage initialization
     fn new() -> Self

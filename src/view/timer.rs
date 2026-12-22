@@ -1,4 +1,4 @@
-use crate::State;
+use crate::state::State;
 use crate::view::navigation::Page;
 use chrono::{DateTime, Local};
 use rune::{Tx, WakeKey};

@@ -1,6 +1,6 @@
-#[cfg(test)]
-use crate::State;
 use crate::core::storage::Storage;
+#[cfg(test)]
+use crate::state::State;
 use crate::view::components::spacer::Spacer;
 use crate::view::components::timeline::Timeline;
 use crate::view::components::timeline_entries::TimelineEntries;
@@ -47,7 +47,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     }
     let mut rt = Runtime::new(
         state,
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 800.),
         Env::new(true, 1.),
     );
@@ -74,7 +74,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     };
     let mut rt = Runtime::new(
         state,
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );
@@ -130,7 +130,7 @@ fn returning_to_today_preserves_timer_and_timeline() {
     state.today.timeline.zoom(2.0);
     let mut rt = Runtime::new(
         state,
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );
@@ -155,7 +155,7 @@ fn space_toggles_once_per_press_on_today() {
 
     let mut rt = Runtime::new(
         State::default(),
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );

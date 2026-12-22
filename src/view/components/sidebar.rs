@@ -1,4 +1,4 @@
-use crate::State;
+use crate::state::State;
 use crate::view::navigation::Page;
 use rune::{El, Icon};
 use rune_kit::{Kit, Sidebar, SidebarRow, glyphs};

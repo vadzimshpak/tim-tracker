@@ -1,4 +1,4 @@
-use crate::State;
+use crate::state::State;
 use crate::view::navigation::Page;
 use rune::El;
 
@@ -22,7 +22,7 @@ fn switching_pages_preserves_element_identity() {
 
     let mut rt = Runtime::new(
         State::default(),
-        crate::mainview::view,
+        crate::view::mainview::view,
         (1000., 600.),
         Env::new(true, 1.),
     );
