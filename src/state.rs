@@ -4,7 +4,7 @@ use crate::model::workspace::{ItemId, TaskId};
 use crate::storage::memory::MemoryStorage;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
-use crate::viewmodel::today::TodayViewModel;
+use crate::viewmodel::today::{TimerError, TodayViewModel, ensure_unassigned_task};
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
 
@@ -22,6 +22,27 @@ pub struct State {
     pub(crate) projects: ProjectLevel,
     pub(crate) today: TodayViewModel,
     pub(crate) storage: Box<dyn Storage>,
+}
+
+impl State {
+    pub(crate) fn complete_task(
+        &mut self,
+        id: TaskId,
+        now: chrono::DateTime<chrono::Local>,
+    ) -> Result<(), TimerError> {
+        let storage = self.storage.as_mut();
+        if self.selected_task == id {
+            ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
+        }
+        if self.today.running_task(storage) == Some(id) {
+            self.today.toggle_timer(storage, id, now)?;
+        }
+        storage.complete_task(id).map_err(TimerError::Storage)?;
+        if self.selected_task == id {
+            self.selected_task = TaskId::UNASSIGNED;
+        }
+        Ok(())
+    }
 }
 
 impl Default for State {

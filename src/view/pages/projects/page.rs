@@ -15,7 +15,8 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
     let (heading, items) = match level {
         ProjectLevel::Workspaces => ("Workspaces", workspaces(s, k)),
         ProjectLevel::Projects(id) => ("Projects", projects(s, id, k)),
-        ProjectLevel::Tasks(id) => ("Tasks", tasks(s, id, k)),
+        ProjectLevel::Tasks(id) => ("Tasks", tasks(s, id, false, k)),
+        ProjectLevel::Archive(id) => ("Completed tasks", tasks(s, id, true, k)),
     };
     col()
         .w_full()
@@ -61,15 +62,21 @@ fn projects(s: &State, id: WorkspaceId, k: &Kit) -> El {
     grid(cards, "project", k)
 }
 
-fn tasks(s: &State, id: ProjectId, k: &Kit) -> El {
+fn tasks(s: &State, id: ProjectId, archived: bool, k: &Kit) -> El {
     let mut tasks = s.storage.tasks_by_project(id);
+    tasks.retain(|task| task.completed == archived);
+    if archived && tasks.is_empty() {
+        return text("No completed tasks yet")
+            .key("archive-empty")
+            .color(k.c.text_muted);
+    }
     tasks.sort_unstable_by_key(|t| t.id.0);
     let rows = tasks.into_iter().map(|task| task_row::render(task, s, k));
     col()
         .w_full()
         .gap(8.)
         .children(rows)
-        .child(add_button::render("task", 48., k))
+        .children((!archived).then(|| add_button::render("task", 48., k)))
 }
 
 fn grid(cards: impl Iterator<Item = El>, kind: &str, k: &Kit) -> El {

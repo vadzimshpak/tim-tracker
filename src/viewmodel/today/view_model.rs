@@ -39,6 +39,15 @@ impl TodayViewModel {
         self.timer.as_ref().map(|timer| timer.last_tick)
     }
 
+    pub fn running_task(&self, storage: &dyn Storage) -> Option<TaskId> {
+        let day = storage.day(self.last_tick()?.date_naive())?;
+        day.work_times()
+            .iter()
+            .rev()
+            .find(|period| period.is_running())
+            .map(WorkTime::task_id)
+    }
+
     pub fn elapsed(&self) -> Option<chrono::Duration> {
         self.timer
             .as_ref()
@@ -58,10 +67,15 @@ impl TodayViewModel {
         } else {
             if selected_task == TaskId::UNASSIGNED {
                 ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
-            } else if storage.task(selected_task).is_none() {
-                return Err(TimerError::Storage(StorageError::MissingTask(
-                    selected_task,
-                )));
+            } else {
+                let task = storage.task(selected_task).ok_or(TimerError::Storage(
+                    StorageError::MissingTask(selected_task),
+                ))?;
+                if task.completed {
+                    return Err(TimerError::Storage(StorageError::CompletedTask(
+                        selected_task,
+                    )));
+                }
             }
             Self::start_period(storage, selected_task, now);
             self.timer = Some(Timer {
@@ -128,7 +142,7 @@ fn start_of_day(date: NaiveDate) -> Option<DateTime<Local>> {
     })
 }
 
-fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
+pub(crate) fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError> {
     if storage.task(TaskId::UNASSIGNED).is_some() {
         return Ok(());
     }
@@ -154,6 +168,7 @@ fn ensure_unassigned_task(storage: &mut dyn Storage) -> Result<(), StorageError>
         project_id,
         title: "Unassigned".into(),
         description: String::new(),
+        completed: false,
         params: Default::default(),
     })
 }

@@ -7,3 +7,4 @@ pub use timeline::TimelineViewModel;
 pub use timeline_entries::TimelineEntriesViewModel;
 pub use timeline_entries::TimelineEntry;
 pub use view_model::TodayViewModel;
+pub(crate) use view_model::{TimerError, ensure_unassigned_task};

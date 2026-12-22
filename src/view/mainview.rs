@@ -55,6 +55,7 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
                 project_id,
                 title: "Long task name ".repeat(30),
                 description: String::new(),
+                completed: false,
                 params: Default::default(),
             })
             .unwrap();

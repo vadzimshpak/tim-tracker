@@ -127,6 +127,7 @@ pub struct Task {
     pub title: String,
     #[expect(dead_code, reason = "Task details are not yet displayed")]
     pub description: String,
+    pub completed: bool,
 
     pub params: ParamOverride<WorkspaceParams>,
 }

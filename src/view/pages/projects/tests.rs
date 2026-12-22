@@ -292,3 +292,93 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
         WorkspaceParams::new(20.0, Currency::Usd)
     );
 }
+
+#[test]
+fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
+    use crate::model::workspace::TaskId;
+    let mut rt = projects_page();
+    let mut t = 0.1;
+    let mut click = |rt: &mut Runtime<State>, key: &str| {
+        assert!(rt.presented(key).is_some(), "missing {key}");
+        rt.click(key);
+        t += 0.3;
+        rt.frame(t);
+        let warnings = rt.key_warnings().unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+    };
+    for key in [
+        "add-workspace",
+        "workspace-1",
+        "add-project",
+        "add-project",
+        "project-1",
+        "add-task",
+        "add-task",
+        "task-1",
+        "today",
+        "timeline-play",
+        "projects",
+    ] {
+        click(&mut rt, key);
+    }
+    let [x, _, width, _] = rt.presented("projects-path").unwrap().0;
+    let [ax, _, aw, _] = rt.presented("toggle-archive").unwrap().0;
+    assert!((x + width - ax - aw).abs() < 1.);
+    let [px, _, pw, _] = rt.presented("rename-task-1").unwrap().0;
+    assert!(rt.presented("complete-task-1").unwrap().0[0] >= px + pw);
+    assert!(rt.state.today.is_timer_running());
+    click(&mut rt, "complete-task-1");
+    assert!(!rt.state.today.is_timer_running());
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    let period = &rt.state.storage.today().unwrap().work_times()[0];
+    assert!(!period.is_running());
+    assert_eq!(period.task_id(), TaskId(1));
+    assert!(rt.presented("task-1").is_none());
+    assert!(rt.presented("task-2").is_some());
+    click(&mut rt, "toggle-archive");
+    assert!(rt.presented("completed-task-1").is_some());
+    assert!(rt.presented("task-2").is_none());
+    assert!(rt.presented("add-task").is_none());
+    click(&mut rt, "toggle-archive");
+    assert!(rt.presented("task-2").is_some());
+    click(&mut rt, "back-projects");
+    click(&mut rt, "project-2");
+    click(&mut rt, "toggle-archive");
+    assert!(rt.presented("archive-empty").is_some());
+    assert!(rt.presented("completed-task-1").is_none());
+}
+
+#[test]
+fn completing_a_different_selection_preserves_the_running_timer() {
+    use crate::model::workspace::TaskId;
+    let mut rt = projects_page();
+    for (i, key) in [
+        "add-workspace",
+        "workspace-1",
+        "add-project",
+        "project-1",
+        "add-task",
+        "add-task",
+        "task-1",
+        "today",
+        "timeline-play",
+        "projects",
+        "task-2",
+        "complete-task-2",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rt.click(key);
+        rt.frame(i as f64 + 1.);
+    }
+    assert_eq!(rt.state.selected_task, TaskId::UNASSIGNED);
+    assert_eq!(
+        rt.state.today.running_task(rt.state.storage.as_ref()),
+        Some(TaskId(1))
+    );
+    assert!(rt.state.storage.task(TaskId(2)).unwrap().completed);
+    rt.click("complete-task-1");
+    rt.frame(13.);
+    assert!(!rt.state.today.is_timer_running());
+}

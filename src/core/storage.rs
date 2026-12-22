@@ -10,6 +10,8 @@ pub enum StorageError {
     MissingWorkspace(WorkspaceId),
     MissingProject(ProjectId),
     MissingTask(TaskId),
+    CompletedTask(TaskId),
+    UnassignedTask,
     EmptyTitle,
     WorkspaceCannotInherit,
     InvalidRate,
@@ -73,6 +75,7 @@ pub trait Storage {
 
     fn save_workspace(&mut self, workspace: Workspace);
     fn save_project(&mut self, project: Project) -> Result<(), StorageError>;
+    fn complete_task(&mut self, id: TaskId) -> Result<(), StorageError>;
     fn save_task(&mut self, task: Task) -> Result<(), StorageError>;
 
     fn day(&self, date: NaiveDate) -> Option<&WorkDay>;

@@ -9,6 +9,7 @@ pub enum ProjectLevel {
     Workspaces,
     Projects(WorkspaceId),
     Tasks(ProjectId),
+    Archive(ProjectId),
 }
 
 impl ProjectLevel {
@@ -37,7 +38,7 @@ impl ProjectLevel {
                     params: Default::default(),
                 })
             }
-            Self::Tasks(project_id) => {
+            Self::Tasks(project_id) | Self::Archive(project_id) => {
                 let id = next_id(|id| storage.task(TaskId(id)).is_some())?;
                 let tasks = storage.tasks_by_project(project_id);
                 let title = next_title("Task", tasks.iter().map(|t| t.title.as_str()));
@@ -46,6 +47,7 @@ impl ProjectLevel {
                     project_id,
                     title,
                     description: String::new(),
+                    completed: false,
                     params: Default::default(),
                 })
             }

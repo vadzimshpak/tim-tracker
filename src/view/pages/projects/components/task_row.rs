@@ -1,10 +1,13 @@
 use super::{rate_button, rename};
-use crate::model::workspace::{ItemId, Task};
+use crate::model::workspace::{ItemId, Task, TaskId};
 use crate::state::State;
-use rune::{Cursor, El, Tx, icon, row};
-use rune_kit::{Kit, glyphs};
+use rune::{Cursor, El, Tx, icon, row, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit, glyphs};
 
 pub fn render(task: &Task, s: &State, k: &Kit) -> El {
+    if task.completed {
+        return archived_row(task, k);
+    }
     let selected = s.selected_task == task.id;
     let item = ItemId::Task(task.id);
     let title = rename::Title::new(item, &task.title, s.rename.as_ref());
@@ -41,7 +44,10 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
                 .task_params(task.id)
                 .map(|p| rate_button::render(item, p, k)),
         )
-        .children(title.button(k));
+        .children(title.button(k))
+        .children(
+            (id != TaskId::UNASSIGNED && !title.is_editing()).then(|| complete_button(id, k)),
+        );
     if title.is_editing() {
         return row;
     }
@@ -53,4 +59,43 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
             s.selected_task = id;
             tx.instant();
         })
+}
+
+fn complete_button(id: TaskId, k: &Kit) -> El {
+    IconButton::from_el(icon(&glyphs::CHECK, 16.).color(k.c.text_muted))
+        .variant(IconButtonVariant::Ghost)
+        .size_px(28., 28.)
+        .label("Complete task")
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if let Err(error) = s.complete_task(id, chrono::Local::now()) {
+                eprintln!("Could not complete task: {error:?}");
+                return;
+            }
+            if !s.today.is_timer_running() {
+                crate::view::timer::cancel(tx);
+            }
+            tx.instant();
+        })
+        .build(k)
+        .key(format!("complete-task-{}", id.0))
+}
+
+fn archived_row(task: &Task, k: &Kit) -> El {
+    row()
+        .key(format!("completed-task-{}", task.id.0))
+        .w_full()
+        .h(48.)
+        .items_center()
+        .gap(12.)
+        .px(16.)
+        .radius(8.)
+        .fill(k.c.surface_weak)
+        .border(1., k.c.border_muted)
+        .child(icon(&glyphs::CIRCLE_CHECK, 16.).color(k.c.text_accent))
+        .child(
+            text(task.title.clone())
+                .font(k.ty.body)
+                .color(k.c.text_muted)
+                .truncate_fade(),
+        )
 }

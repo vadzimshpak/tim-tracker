@@ -140,6 +140,18 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
+    fn complete_task(&mut self, id: TaskId) -> Result<(), StorageError> {
+        if id == TaskId::UNASSIGNED {
+            return Err(StorageError::UnassignedTask);
+        }
+        let task = self
+            .tasks
+            .get_mut(&id)
+            .ok_or(StorageError::MissingTask(id))?;
+        task.completed = true;
+        Ok(())
+    }
+
     fn save_task(&mut self, task: Task) -> Result<(), StorageError> {
         if !self.projects.contains_key(&task.project_id) {
             return Err(StorageError::MissingProject(task.project_id));
@@ -185,6 +197,7 @@ mod tests {
             project_id: PROJECT,
             title: title.into(),
             description: String::new(),
+            completed: false,
             params: ParamOverride::default(),
         }
     }
@@ -264,6 +277,24 @@ mod tests {
                 .iter()
                 .map(|t| t.id)
                 .eq([FIRST])
+        );
+    }
+
+    #[test]
+    fn completing_a_task_keeps_its_history_and_project_link() {
+        let mut storage = storage_with_project();
+        storage.save_task(task(FIRST, "Review")).unwrap();
+        storage.today_mut().add_work_time(WorkTime::start(FIRST));
+        storage.complete_task(FIRST).unwrap();
+        let period = &storage.today().unwrap().work_times()[0];
+        let archived = storage.task(period.task_id()).unwrap();
+        assert!(archived.completed);
+        assert_eq!(archived.title, "Review");
+        assert_eq!(archived.project_id, PROJECT);
+        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 10.);
+        assert_eq!(
+            storage.complete_task(SECOND),
+            Err(StorageError::MissingTask(SECOND))
         );
     }
 
