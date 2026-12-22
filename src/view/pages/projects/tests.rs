@@ -240,6 +240,14 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     click(&mut rt, "workspace-1");
     click(&mut rt, "add-project");
     click(&mut rt, "rate-project-1");
+    let [left, _, width, _] = rt.presented("hourly-rate-dialog").unwrap().0;
+    for key in ["rate-mode-trigger", "rate-input", "rate-currency-trigger"] {
+        let [x, _, w, _] = rt.presented(key).unwrap().0;
+        assert!(
+            x > left && x + w < left + width,
+            "{key} must have side padding"
+        );
+    }
     assert!(rt.state.rate.as_ref().unwrap().inherited);
     click(&mut rt, "rate-mode-trigger");
     click(&mut rt, "option1");

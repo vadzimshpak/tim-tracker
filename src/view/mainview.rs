@@ -7,6 +7,7 @@ use rune_kit::{Kit, SplitView};
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
     let path = s.storage.task_path(s.selected_task);
+    let rate = s.storage.task_params(s.selected_task);
 
     let mut overlays = Vec::new();
     let shell = SplitView::new(content::render(s, &k, &mut overlays))
@@ -15,7 +16,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             |s: &mut State| &mut s.sidebar,
             sidebar::render(s, &k),
         )
-        .toolbar(Toolbar::new().trailing(workspace_path::render(path, &k)))
+        .toolbar(Toolbar::new().trailing(workspace_path::render(path, rate, &k)))
         .build(&k);
     rune_kit::root(shell, overlays)
 }
@@ -26,6 +27,7 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
 
     let mut rt = Runtime::new(State::default(), view, (1000., 600.), Env::new(true, 1.));
     rt.frame(0.);
+    assert!(rt.presented("selected-task-rate").is_none());
     let mut initial_margin = None;
     for (i, open) in [true, false, true].into_iter().enumerate() {
         if i > 0 {
@@ -61,4 +63,6 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
     rt.frame(3.);
     let [left, _, width, _] = rt.presented("workspace-path").unwrap().0;
     assert!(left >= rt.state.sidebar.width() && left + width <= 1000.);
+    let [x, _, w, _] = rt.presented("selected-task-rate").unwrap().0;
+    assert!(x > left && w > 0. && x + w <= 1000.);
 }

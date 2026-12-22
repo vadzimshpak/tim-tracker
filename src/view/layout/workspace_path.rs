@@ -1,7 +1,9 @@
+use crate::model::workspace::WorkspaceParams;
+use crate::view::components::hourly_rate;
 use rune::{El, row, text};
 use rune_kit::Kit;
 
-pub fn render(path: Option<[&str; 3]>, k: &Kit) -> El {
+pub fn render(path: Option<[&str; 3]>, rate: Option<&WorkspaceParams>, k: &Kit) -> El {
     let [workspace, project, task] = path.unwrap_or(["Workspace", "Project", "Task"]);
     let separator = || text("›").color(k.c.text_muted);
     row()
@@ -15,6 +17,9 @@ pub fn render(path: Option<[&str; 3]>, k: &Kit) -> El {
         .child(segment(project, k))
         .child(separator())
         .child(segment(task, k).font(k.ty.body_medium).color(k.c.text_base))
+        .children(rate.map(|params| {
+            hourly_rate::render(hourly_rate::label(params), k).key("selected-task-rate")
+        }))
 }
 
 fn segment(title: &str, k: &Kit) -> El {

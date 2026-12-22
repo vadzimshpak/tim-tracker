@@ -24,6 +24,7 @@ pub fn render(draft: &RateDraft, k: &Kit, layers: &mut Vec<El>) {
     }
     Dialog::new("hourly-rate", "Hourly rate")
         .open(true)
+        .body_padded(true)
         .width(380.)
         .fit()
         .on_close(close)
