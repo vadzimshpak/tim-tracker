@@ -1,8 +1,9 @@
+use crate::model::workspace::Currency;
 use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
-use crate::viewmodel::today::TimelineEntry;
+use crate::viewmodel::today::{TimelineEntry, daily_totals};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 
 const HEIGHT: f32 = 300.0;
@@ -25,12 +26,38 @@ impl TimelineEntries {
             .padding(12.0)
             .gap(8.0)
             .scroll(ScrollSpec::default())
+            .child(Self::render_total(entries))
             .children(
                 entries
                     .iter()
                     .enumerate()
                     .map(|(index, entry)| Self::render_row(index, entry)),
             )
+    }
+
+    fn render_total(entries: &[TimelineEntry<'_>]) -> El {
+        let accent = hourly_rate::color();
+        let amounts = daily_totals(entries).into_iter().map(|(currency, amount)| {
+            TimeDisplay::render(format_amount(currency, amount), accent)
+                .key(format!("total-today-{}", currency.code()))
+                .font(TextStyle::new(18., 600.))
+        });
+        row()
+            .key("total-today")
+            .w_full()
+            .items_center()
+            .px(16.)
+            .py(12.)
+            .radius(8.)
+            .fill(accent.alpha(0.08))
+            .border_gradient(1., accent.alpha(0.42), accent.alpha(0.14))
+            .child(
+                text("Total today")
+                    .grow(1.)
+                    .font(TextStyle::new(14., 600.))
+                    .color(Color::srgb(0xE8EAED)),
+            )
+            .child(col().items_end().gap(4.).children(amounts))
     }
 
     fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
@@ -69,11 +96,7 @@ impl TimelineEntries {
 
     fn render_amounts(entry: &TimelineEntry<'_>, color: Color) -> El {
         let rate = hourly_rate::label(&entry.hourly_rate);
-        let earned = format!(
-            "{} {:.2}",
-            entry.hourly_rate.currency().symbol(),
-            entry.earnings
-        );
+        let earned = format_amount(entry.hourly_rate.currency(), entry.earnings);
         col()
             .w(108.)
             .items_end()
@@ -130,4 +153,8 @@ impl TimelineEntries {
                     .font(TextStyle::new(14., 600.)),
             )
     }
+}
+
+fn format_amount(currency: Currency, amount: f64) -> String {
+    format!("{} {amount:.2}", currency.symbol())
 }

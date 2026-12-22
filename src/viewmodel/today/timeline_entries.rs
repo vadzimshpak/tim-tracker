@@ -1,5 +1,5 @@
 use crate::core::storage::Storage;
-use crate::model::workspace::WorkspaceParams;
+use crate::model::workspace::{Currency, WorkspaceParams};
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]
@@ -14,6 +14,26 @@ pub struct TimelineEntry<'a> {
     pub duration: Duration,
     pub hourly_rate: WorkspaceParams,
     pub earnings: f64,
+}
+
+pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<(Currency, f64)> {
+    let mut totals = Vec::new();
+    for currency in Currency::ALL {
+        let total = entries
+            .iter()
+            .filter(|entry| {
+                entry.hourly_rate.currency() == currency && entry.hourly_rate.rate() > 0.
+            })
+            .map(|entry| entry.earnings)
+            .reduce(|sum, amount| sum + amount);
+        if let Some(amount) = total {
+            totals.push((currency, amount));
+        }
+    }
+    if totals.is_empty() {
+        totals.push((Currency::Usd, 0.));
+    }
+    totals
 }
 
 impl TimelineEntriesViewModel {

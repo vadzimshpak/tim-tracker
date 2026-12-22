@@ -194,6 +194,11 @@ fn period_times_stay_centered_as_seconds_change() {
         Env::new(true, 1.),
     );
     rt.frame(0.);
+    let [_, top, _, height] = rt.presented("total-today").unwrap().0;
+    assert!(height > 0.);
+    assert!(top + height <= rt.presented("period-0").unwrap().0[1]);
+    let [x, _, width, _] = rt.presented("total-today-USD").unwrap().0;
+    assert!(width > 0. && x + width <= 580.);
     let range = rt.presented("period-range-0").unwrap().0;
     let duration = rt.presented("period-duration-0").unwrap().0;
     assert!(range[1] + range[3] <= duration[1]);
