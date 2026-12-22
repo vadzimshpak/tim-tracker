@@ -1,5 +1,5 @@
 pub(crate) mod rate;
-use crate::core::storage::{Storage, StorageError};
+use crate::core::storage::Storage;
 use crate::model::workspace::{ItemId, TaskId};
 use crate::storage::memory::MemoryStorage;
 use crate::view::navigation::Page;
@@ -25,14 +25,19 @@ pub struct State {
 }
 
 impl State {
-    pub(crate) fn toggle_task_selection(&mut self, id: TaskId) -> Result<(), StorageError> {
+    pub(crate) fn toggle_task_selection(
+        &mut self,
+        id: TaskId,
+        now: chrono::DateTime<chrono::Local>,
+    ) -> Result<(), TimerError> {
         let next = if self.selected_task == id {
             TaskId::UNASSIGNED
         } else {
             id
         };
         if next == TaskId::UNASSIGNED {
-            ensure_unassigned_task(self.storage.as_mut())?;
+            ensure_unassigned_task(self.storage.as_mut()).map_err(TimerError::Storage)?;
+            self.today.stop_timer(self.storage.as_mut(), now)?;
         }
         self.selected_task = next;
         Ok(())
@@ -48,7 +53,7 @@ impl State {
             ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
         }
         if self.today.running_task(storage) == Some(id) {
-            self.today.toggle_timer(storage, id, now)?;
+            self.today.stop_timer(storage, now)?;
         }
         storage.complete_task(id).map_err(TimerError::Storage)?;
         if self.selected_task == id {

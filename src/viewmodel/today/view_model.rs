@@ -61,29 +61,39 @@ impl TodayViewModel {
         now: DateTime<Local>,
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
+            return self.stop_timer(storage, now);
+        }
+        if selected_task == TaskId::UNASSIGNED {
+            ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
+        } else {
+            let task = storage.task(selected_task).ok_or(TimerError::Storage(
+                StorageError::MissingTask(selected_task),
+            ))?;
+            if task.completed {
+                return Err(TimerError::Storage(StorageError::CompletedTask(
+                    selected_task,
+                )));
+            }
+        }
+        Self::start_period(storage, selected_task, now);
+        self.timer = Some(Timer {
+            started: now,
+            last_tick: now,
+        });
+        self.timeline.select_time(now.time());
+        Ok(())
+    }
+
+    pub fn stop_timer(
+        &mut self,
+        storage: &mut dyn Storage,
+        now: DateTime<Local>,
+    ) -> Result<(), TimerError> {
+        if self.is_timer_running() {
             self.follow_clock(storage, now)?;
             Self::end_period(storage, now.date_naive(), now)?;
             self.timer = None;
-        } else {
-            if selected_task == TaskId::UNASSIGNED {
-                ensure_unassigned_task(storage).map_err(TimerError::Storage)?;
-            } else {
-                let task = storage.task(selected_task).ok_or(TimerError::Storage(
-                    StorageError::MissingTask(selected_task),
-                ))?;
-                if task.completed {
-                    return Err(TimerError::Storage(StorageError::CompletedTask(
-                        selected_task,
-                    )));
-                }
-            }
-            Self::start_period(storage, selected_task, now);
-            self.timer = Some(Timer {
-                started: now,
-                last_tick: now,
-            });
         }
-        self.timeline.select_time(now.time());
         Ok(())
     }
 

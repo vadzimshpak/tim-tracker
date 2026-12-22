@@ -56,9 +56,12 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
         .a11y_selected(selected)
         .hover(k.c.surface_hover)
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            if let Err(error) = s.toggle_task_selection(id) {
+            if let Err(error) = s.toggle_task_selection(id, chrono::Local::now()) {
                 eprintln!("Could not change task selection: {error:?}");
                 return;
+            }
+            if !s.today.is_timer_running() {
+                crate::view::timer::cancel(tx);
             }
             tx.instant();
         })
