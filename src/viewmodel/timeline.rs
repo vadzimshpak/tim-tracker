@@ -40,6 +40,12 @@ impl TimelineViewModel {
         self.selected_minute
     }
 
+    pub fn select_time(&mut self, time: chrono::NaiveTime) {
+        use chrono::Timelike;
+        self.selected_minute = (time.num_seconds_from_midnight() / 60) as i32;
+        self.remainder = 0.0;
+    }
+
     pub fn zoom(&mut self, factor: f32) {
         if factor.is_finite() && factor > 0.0 {
             self.half_span = (self.half_span / factor).clamp(15.0, 720.0);

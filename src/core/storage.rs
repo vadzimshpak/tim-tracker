@@ -2,6 +2,7 @@ use crate::model::workspace::{
     ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
 };
 use crate::model::worktime::WorkDay;
+use chrono::{Local, NaiveDate};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StorageError {
@@ -40,9 +41,14 @@ pub trait Storage {
     fn save_project(&mut self, project: Project) -> Result<(), StorageError>;
     fn save_task(&mut self, task: Task) -> Result<(), StorageError>;
 
-    /// Reads the current local day without creating an empty record.
-    fn today(&self) -> Option<&WorkDay>;
+    fn day(&self, date: NaiveDate) -> Option<&WorkDay>;
+    fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;
 
-    /// Creates the current local day on first write.
-    fn today_mut(&mut self) -> &mut WorkDay;
+    fn today(&self) -> Option<&WorkDay> {
+        self.day(Local::now().date_naive())
+    }
+
+    fn today_mut(&mut self) -> &mut WorkDay {
+        self.day_mut(Local::now().date_naive())
+    }
 }

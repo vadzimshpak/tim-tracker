@@ -1,7 +1,7 @@
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::{Project, ProjectId, Task, TaskId, Workspace, WorkspaceId};
 use crate::model::worktime::WorkDay;
-use chrono::{Local, NaiveDate};
+use chrono::NaiveDate;
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
@@ -10,12 +10,6 @@ pub struct MemoryStorage {
     projects: HashMap<ProjectId, Project>,
     tasks: HashMap<TaskId, Task>,
     days: BTreeMap<NaiveDate, WorkDay>,
-}
-
-impl MemoryStorage {
-    fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
-        self.days.entry(date).or_insert_with(|| WorkDay::new(date))
-    }
 }
 
 impl Storage for MemoryStorage {
@@ -55,12 +49,12 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn today(&self) -> Option<&WorkDay> {
-        self.days.get(&Local::now().date_naive())
+    fn day(&self, date: NaiveDate) -> Option<&WorkDay> {
+        self.days.get(&date)
     }
 
-    fn today_mut(&mut self) -> &mut WorkDay {
-        self.day_mut(Local::now().date_naive())
+    fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
+        self.days.entry(date).or_insert_with(|| WorkDay::new(date))
     }
 }
 
@@ -70,6 +64,7 @@ mod tests {
     use crate::model::workspace::{Currency, ParamOverride, WorkspaceParams};
     use crate::model::worktime::WorkTime;
     use crate::viewmodel::timeline_entries::TimelineEntriesViewModel;
+    use chrono::Local;
 
     const WORKSPACE: WorkspaceId = WorkspaceId(1);
     const PROJECT: ProjectId = ProjectId(2);

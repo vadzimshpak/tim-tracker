@@ -21,8 +21,8 @@ pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
 }
 
 #[test]
-fn timer_button_toggles_without_recording_work() {
-    use rune::{Env, Runtime};
+fn timer_records_a_period_and_locks_timeline_until_stop() {
+    use rune::{Env, Runtime, WheelEvent};
 
     let mut state = crate::init();
     state.page = crate::Page::Today;
@@ -41,10 +41,32 @@ fn timer_button_toggles_without_recording_work() {
     rt.click("timeline-play");
     rt.frame(0.1);
     assert!(rt.state.today.is_timer_running());
+    let active = &rt.state.storage.today().unwrap().work_times()[0];
+    assert!(active.is_running());
+    assert_eq!(
+        rt.state.storage.task(active.task_id()).unwrap().title,
+        "Без задачи"
+    );
+    let selected = rt.state.today.timeline.selected_minute();
+    let wheel = WheelEvent::new(0., 48.)
+        .at(left + width / 2., top + 60.)
+        .notch(true)
+        .ticks(Some(1.));
+    rt.wheel_event(wheel);
+    rt.frame(0.02);
+    assert!(rt.pinch_wheel(left + width / 2., top + 60., 48., Some(1.)));
+    rt.frame(0.02);
+    assert_eq!(rt.state.today.timeline.selected_minute(), selected);
+    assert_eq!(rt.state.today.timeline.visible_minutes(), 240);
     rt.click("timeline-play");
     rt.frame(0.2);
     assert!(!rt.state.today.is_timer_running());
-    assert!(rt.state.storage.today().is_none());
+    let periods = rt.state.storage.today().unwrap().work_times();
+    assert_eq!(periods.len(), 1);
+    assert!(!periods[0].is_running());
+    assert!(rt.pinch_wheel(left + width / 2., top + 60., 48., Some(1.)));
+    rt.frame(0.02);
+    assert_eq!(rt.state.today.timeline.visible_minutes(), 200);
 }
 
 #[test]
@@ -64,6 +86,7 @@ fn returning_to_today_preserves_timer_and_timeline() {
     rt.frame(0.);
     rt.click("timeline-play");
     rt.frame(0.1);
+    let selected = rt.state.today.timeline.selected_minute();
     rt.click("projects");
     rt.frame(0.2);
     assert_eq!(rt.state.page, crate::Page::Projects);
@@ -71,6 +94,6 @@ fn returning_to_today_preserves_timer_and_timeline() {
     rt.frame(0.3);
     assert_eq!(rt.state.page, crate::Page::Today);
     assert!(rt.state.today.is_timer_running());
-    assert_eq!(rt.state.today.timeline.selected_minute(), 14 * 60 + 10);
+    assert_eq!(rt.state.today.timeline.selected_minute(), selected);
     assert_eq!(rt.state.today.timeline.visible_minutes(), 120);
 }

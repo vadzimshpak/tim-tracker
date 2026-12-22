@@ -51,7 +51,16 @@ impl TodayHeader {
             .label(label)
             .size_px(40.0, 40.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                s.today.toggle_timer();
+                let now = Local::now();
+                if let Err(error) = s.today.toggle_timer(s.storage.as_mut(), now) {
+                    eprintln!("Timer toggle failed: {error:?}");
+                    return;
+                }
+                if s.today.is_timer_running() {
+                    tx.wake_at_unix_key(crate::TIMER_WAKE, (now.timestamp() + 1) * 1000);
+                } else {
+                    tx.cancel_wake(crate::TIMER_WAKE);
+                }
                 tx.instant();
             })
             .build(k)

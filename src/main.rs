@@ -10,7 +10,8 @@ use crate::core::storage::Storage;
 use crate::storage::memory::MemoryStorage;
 use crate::view::mainview;
 use crate::viewmodel::today::TodayViewModel;
-use rune::AppSpec;
+use chrono::Local;
+use rune::{AppSpec, Tx, WakeKey};
 use rune_kit::shell::PaneState;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
@@ -38,6 +39,29 @@ fn init() -> State {
     }
 }
 
+const TIMER_WAKE: WakeKey = WakeKey::new(1);
+
+fn poll_timer(s: &mut State, _: f64, tx: &mut Tx) -> bool {
+    let Some(last) = s.today.last_tick() else {
+        return false;
+    };
+    let now = Local::now();
+    tx.wake_at_unix_key(TIMER_WAKE, (now.timestamp() + 1) * 1000);
+    if now.timestamp() == last.timestamp() {
+        return false;
+    }
+    if let Err(error) = s.today.follow_clock(s.storage.as_mut(), now) {
+        eprintln!("Timer update failed: {error:?}");
+        return false;
+    }
+    tx.instant();
+    s.page == Page::Today
+}
+
 fn main() {
-    rune::App::new(AppSpec::new("TiM", (1000., 600.), init, mainview::view)).run()
+    rune::App::new(AppSpec {
+        poll: Some(poll_timer),
+        ..AppSpec::new("TiM", (1000., 600.), init, mainview::view)
+    })
+    .run()
 }

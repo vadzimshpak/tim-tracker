@@ -3,6 +3,7 @@ use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum WorkTimeError {
+    NotRunning,
     AlreadyEnded,
     EndBeforeStart,
 }
@@ -96,6 +97,17 @@ impl WorkDay {
 
     pub fn add_work_time(&mut self, work_time: WorkTime) {
         self.work_times.push(work_time);
+    }
+
+    pub fn end_active(&mut self, at: DateTime<Utc>) -> Result<TaskId, WorkTimeError> {
+        let period = self
+            .work_times
+            .iter_mut()
+            .rev()
+            .find(|p| p.is_running())
+            .ok_or(WorkTimeError::NotRunning)?;
+        period.end_at(at)?;
+        Ok(period.task_id())
     }
 }
 
