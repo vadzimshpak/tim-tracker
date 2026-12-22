@@ -8,16 +8,18 @@ use rune::{El, col};
 use rune_kit::Kit;
 
 pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
+    let now = vm.last_tick().unwrap_or_else(chrono::Local::now);
+    let entries: Vec<_> = vm.entries.entries_at(storage, now).collect();
     col()
         .w_full()
         .h_full()
         .px(24.0)
         .padding(8.)
-        .child(TodayHeader::render(vm.is_timer_running(), k))
+        .child(TodayHeader::render(now.date_naive(), vm.elapsed(), k))
         .child(Spacer::render(12.0))
-        .child(Timeline::render(&vm.timeline))
+        .child(Timeline::render(&vm.timeline, &entries))
         .child(Spacer::render(12.0))
-        .child(TimelineEntries::render(vm.entries.today_titles(storage)))
+        .child(TimelineEntries::render(&entries))
 }
 
 #[test]
@@ -41,6 +43,8 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     rt.click("timeline-play");
     rt.frame(0.1);
     assert!(rt.state.today.is_timer_running());
+    assert!(rt.presented("timer-elapsed").is_some());
+    assert!(rt.presented("period-0").is_some());
     let active = &rt.state.storage.today().unwrap().work_times()[0];
     assert!(active.is_running());
     assert_eq!(
@@ -61,6 +65,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     rt.click("timeline-play");
     rt.frame(0.2);
     assert!(!rt.state.today.is_timer_running());
+    assert!(rt.presented("timer-elapsed").is_none());
     let periods = rt.state.storage.today().unwrap().work_times();
     assert_eq!(periods.len(), 1);
     assert!(!periods[0].is_running());

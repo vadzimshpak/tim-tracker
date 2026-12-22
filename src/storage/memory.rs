@@ -162,7 +162,8 @@ mod tests {
         storage.save_task(task(FIRST, "Renamed")).unwrap();
         assert!(
             TimelineEntriesViewModel
-                .today_titles(&storage)
+                .entries_at(&storage, Local::now())
+                .map(|entry| entry.title)
                 .eq(["Renamed", "Renamed"])
         );
         let task = storage.task(FIRST).unwrap();
@@ -179,7 +180,8 @@ mod tests {
         storage.today_mut().add_work_time(WorkTime::start(FIRST));
         assert!(
             TimelineEntriesViewModel
-                .today_titles(&storage)
+                .entries_at(&storage, Local::now())
+                .map(|entry| entry.title)
                 .eq(["Unknown task"])
         );
     }
@@ -188,7 +190,12 @@ mod tests {
     fn reading_today_does_not_create_a_day() {
         let storage = MemoryStorage::new();
         assert!(storage.today().is_none());
-        assert_eq!(TimelineEntriesViewModel.today_titles(&storage).count(), 0);
+        assert_eq!(
+            TimelineEntriesViewModel
+                .entries_at(&storage, Local::now())
+                .count(),
+            0
+        );
         assert!(storage.days.is_empty());
     }
 
@@ -235,7 +242,8 @@ mod tests {
         assert_eq!(store.today().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel
-                .today_titles(store)
+                .entries_at(store, Local::now())
+                .map(|entry| entry.title)
                 .eq(["First", "Second"])
         );
         assert_eq!(storage.days.len(), 2);

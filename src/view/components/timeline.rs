@@ -1,6 +1,8 @@
 use crate::State;
 use crate::view::components::tweaks::ElTweaks;
 use crate::viewmodel::timeline::TimelineViewModel;
+use crate::viewmodel::timeline_entries::TimelineEntry;
+use chrono::Timelike;
 use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el, text};
 
 const HEIGHT: f32 = 172.0;
@@ -21,7 +23,7 @@ const READOUT_TOP: f32 = 8.0;
 pub struct Timeline;
 
 impl Timeline {
-    pub fn render(vm: &TimelineViewModel) -> El {
+    pub fn render(vm: &TimelineViewModel, entries: &[TimelineEntry<'_>]) -> El {
         el().key("timeline-viewport")
             .w_full()
             .h(HEIGHT)
@@ -33,6 +35,7 @@ impl Timeline {
             .on_wheel(Self::handle_wheel)
             .on_magnify(Self::handle_magnify)
             .child(Self::render_scale(vm))
+            .child(Self::render_work_times(vm, entries))
             .child(Self::render_cursor(vm))
     }
 
@@ -71,6 +74,43 @@ impl Timeline {
         true
     }
 
+    fn render_work_times(vm: &TimelineViewModel, entries: &[TimelineEntry<'_>]) -> El {
+        const TRACK_HEIGHT: f32 = 12.0;
+        let mut bars = Shape::with_capacity(entries.len());
+        let width = vm.viewport_width - 2.0 * SCALE_PADDING;
+        for entry in entries {
+            let start = entry.start.num_seconds_from_midnight() as i32;
+            let end = entry.end.num_seconds_from_midnight() as i32;
+            let Some((x, length)) = Self::bar_bounds(vm, width, start, end) else {
+                continue;
+            };
+            let color = if entry.running { 0x36C987 } else { 0x819AB4 };
+            bars = bars.rounded_rect(
+                [SCALE_PADDING + x, 0.0, length, TRACK_HEIGHT],
+                3.0,
+                Color::srgb(color),
+            );
+        }
+        canvas(bars)
+            .key("timeline-work-times")
+            .absolute(0.0, SCALE_TOP + TICK_BASELINE + 10.0)
+            .size(vm.viewport_width, TRACK_HEIGHT)
+            .a11y_hidden()
+    }
+
+    fn bar_bounds(vm: &TimelineViewModel, width: f32, start: i32, end: i32) -> Option<(f32, f32)> {
+        let span = vm.visible_minutes() * 60;
+        let origin = vm.start_second();
+        if width <= 0.0 || end < origin || start >= origin + span || end < start {
+            return None;
+        }
+        let x = |second: i32| (second - origin) as f32 / span as f32 * width;
+        let right = x(end).min(width);
+        // Keep a newly started period visible behind the needle.
+        let left = x(start).min(right - 3.0).max(0.0);
+        (right > left).then_some((left, right - left))
+    }
+
     fn render_scale(vm: &TimelineViewModel) -> El {
         let scale = el()
             .key("timeline-scale")
@@ -90,7 +130,11 @@ impl Timeline {
         let mut labels = Vec::with_capacity((minutes / label_interval + 1) as usize);
         for minute in vm.visible_day_minutes().filter(|m| m % tick_interval == 0) {
             let offset = minute - start;
-            let x = SCALE_PADDING + offset as f32 * step;
+            let seconds = minute * 60 - vm.start_second();
+            if seconds < 0 {
+                continue;
+            }
+            let x = SCALE_PADDING + seconds as f32 / 60.0 * step;
             let multiplier = Self::tick_scale(minutes, offset);
             ticks = Self::draw_tick(ticks, minute, x, multiplier);
             if minute % label_interval == 0 {
@@ -317,4 +361,18 @@ fn profile_timeline() {
             samples[569]
         );
     }
+}
+
+#[test]
+fn work_times_clip_to_scale_and_follow_the_needle() {
+    let mut vm = TimelineViewModel::default();
+    vm.select_time(chrono::NaiveTime::from_hms_opt(14, 0, 30).unwrap());
+    let origin = vm.start_second();
+    let center = 14 * 3600 + 30;
+    let bounds = |start, end| Timeline::bar_bounds(&vm, 240.0, start, end);
+    assert_eq!(bounds(origin - 60, origin + 3600), Some((0.0, 60.0)));
+    assert_eq!(bounds(center, center + 8000), Some((120.0, 120.0)));
+    assert_eq!(bounds(center, center), Some((117.0, 3.0)));
+    assert_eq!(bounds(origin - 100, origin - 1), None);
+    assert_eq!(bounds(center + 8000, center + 9000), None);
 }

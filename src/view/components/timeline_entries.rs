@@ -1,12 +1,13 @@
 use crate::view::components::tweaks::ElTweaks;
-use rune::{Color, El, ScrollSpec, col, text};
+use crate::viewmodel::timeline_entries::TimelineEntry;
+use rune::{Color, El, ScrollSpec, col, row, text};
 
 const HEIGHT: f32 = 300.0;
 
 pub struct TimelineEntries;
 
 impl TimelineEntries {
-    pub fn render<'a>(titles: impl Iterator<Item = &'a str>) -> El {
+    pub fn render(entries: &[TimelineEntry<'_>]) -> El {
         col()
             .key("timeline_entries-viewport")
             .w_full()
@@ -15,10 +16,31 @@ impl TimelineEntries {
             .padding(12.0)
             .gap(8.0)
             .scroll(ScrollSpec::default())
-            .children(titles.enumerate().map(|(index, title)| {
-                text(title.to_owned())
-                    .key(format!("period-{index}"))
-                    .color(Color::srgb(0xDDDDDD))
-            }))
+            .children(
+                entries
+                    .iter()
+                    .enumerate()
+                    .map(|(index, entry)| Self::render_row(index, entry)),
+            )
+    }
+
+    fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
+        let range = format!(
+            "{} \u{2013} {}",
+            entry.start.format("%H:%M:%S"),
+            entry.end.format("%H:%M:%S")
+        );
+        row()
+            .key(format!("period-{index}"))
+            .w_full()
+            .gap(16.0)
+            .child(
+                text(entry.title.to_owned())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .color(Color::srgb(0xDDDDDD)),
+            )
+            .child(text(range).color(Color::srgb(0xA7B4C4)))
+            .child(text(super::format_duration(entry.duration)).color(Color::srgb(0xDDDDDD)))
     }
 }

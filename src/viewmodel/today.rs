@@ -17,20 +17,31 @@ pub enum TimerError {
     InvalidDay,
 }
 
+struct Timer {
+    started: DateTime<Local>,
+    last_tick: DateTime<Local>,
+}
+
 #[derive(Default)]
 pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
     pub entries: TimelineEntriesViewModel,
-    last_tick: Option<DateTime<Local>>,
+    timer: Option<Timer>,
 }
 
 impl TodayViewModel {
     pub fn is_timer_running(&self) -> bool {
-        self.last_tick.is_some()
+        self.timer.is_some()
     }
 
     pub fn last_tick(&self) -> Option<DateTime<Local>> {
-        self.last_tick
+        self.timer.as_ref().map(|timer| timer.last_tick)
+    }
+
+    pub fn elapsed(&self) -> Option<chrono::Duration> {
+        self.timer
+            .as_ref()
+            .map(|timer| (timer.last_tick - timer.started).max(chrono::Duration::zero()))
     }
 
     pub fn toggle_timer(
@@ -40,35 +51,36 @@ impl TodayViewModel {
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
             self.follow_clock(storage, now)?;
-            self.end_period(storage, now)?;
+            Self::end_period(storage, now.date_naive(), now)?;
+            self.timer = None;
         } else {
             ensure_timer_task(storage).map_err(TimerError::Storage)?;
-            self.start_period(storage, TIMER_TASK, now);
+            Self::start_period(storage, TIMER_TASK, now);
+            self.timer = Some(Timer {
+                started: now,
+                last_tick: now,
+            });
         }
         self.timeline.select_time(now.time());
         Ok(())
     }
 
-    fn start_period(&mut self, storage: &mut dyn Storage, task: TaskId, at: DateTime<Local>) {
+    fn start_period(storage: &mut dyn Storage, task: TaskId, at: DateTime<Local>) {
         let date = at.date_naive();
         storage
             .day_mut(date)
             .add_work_time(WorkTime::start_at(task, at.to_utc()));
-        self.last_tick = Some(at);
     }
 
     fn end_period(
-        &mut self,
         storage: &mut dyn Storage,
+        date: NaiveDate,
         at: DateTime<Local>,
     ) -> Result<TaskId, TimerError> {
-        let date = self.last_tick.ok_or(TimerError::InvalidDay)?.date_naive();
-        let task = storage
+        storage
             .day_mut(date)
             .end_active(at.to_utc())
-            .map_err(TimerError::Period)?;
-        self.last_tick = None;
-        Ok(task)
+            .map_err(TimerError::Period)
     }
 
     pub fn follow_clock(
@@ -76,10 +88,10 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         now: DateTime<Local>,
     ) -> Result<(), TimerError> {
-        let Some(last) = self.last_tick else {
+        let Some(timer) = &mut self.timer else {
             return Ok(());
         };
-        let mut date = last.date_naive();
+        let mut date = timer.last_tick.date_naive();
         if now.date_naive() < date {
             return Err(TimerError::InvalidDay);
         }
@@ -89,11 +101,12 @@ impl TodayViewModel {
             let Some(boundary) = start_of_day(date) else {
                 continue;
             };
-            let task = self.end_period(storage, boundary)?;
-            self.start_period(storage, task, boundary);
+            let task = Self::end_period(storage, timer.last_tick.date_naive(), boundary)?;
+            Self::start_period(storage, task, boundary);
+            timer.last_tick = boundary;
         }
         self.timeline.select_time(now.time());
-        self.last_tick = Some(now);
+        timer.last_tick = now;
         Ok(())
     }
 }
@@ -188,6 +201,7 @@ mod tests {
         assert_eq!(current[0].started_at(), next.to_utc());
         assert!(current[0].is_running());
         assert_eq!(vm.timeline.selected_minute(), 3);
+        assert_eq!(vm.elapsed(), Some(now - start));
         vm.toggle_timer(&mut storage, now).unwrap();
         assert_eq!(
             storage.day(next.date_naive()).unwrap().work_times()[0].duration(),

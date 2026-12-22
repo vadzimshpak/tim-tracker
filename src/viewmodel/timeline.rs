@@ -6,6 +6,7 @@ const MINUTES_PER_TICK: f32 = 5.0;
 pub struct TimelineViewModel {
     pub(crate) viewport_width: f32,
     selected_minute: i32,
+    second: u32,
     remainder: f32,
     half_span: f32,
 }
@@ -15,6 +16,7 @@ impl Default for TimelineViewModel {
         Self {
             viewport_width: 0.0,
             selected_minute: 14 * 60,
+            second: 0,
             remainder: 0.0,
             half_span: 120.0,
         }
@@ -22,7 +24,7 @@ impl Default for TimelineViewModel {
 }
 
 impl TimelineViewModel {
-    // Round each half equally so the cursor always lands on a whole minute.
+    // Keep both halves symmetric at every zoom level.
     pub fn visible_minutes(&self) -> i32 {
         2 * self.half_span.round() as i32
     }
@@ -40,9 +42,14 @@ impl TimelineViewModel {
         self.selected_minute
     }
 
+    pub fn start_second(&self) -> i32 {
+        self.start_minute() * 60 + self.second as i32
+    }
+
     pub fn select_time(&mut self, time: chrono::NaiveTime) {
         use chrono::Timelike;
         self.selected_minute = (time.num_seconds_from_midnight() / 60) as i32;
+        self.second = time.second();
         self.remainder = 0.0;
     }
 
@@ -66,6 +73,9 @@ impl TimelineViewModel {
             -self.selected_minute as f32,
             (LAST_MINUTE_OF_DAY - self.selected_minute) as f32,
         );
+        if steps.abs() >= 1.0 {
+            self.second = 0;
+        }
         self.selected_minute += steps.trunc() as i32;
         self.remainder = steps.fract();
     }

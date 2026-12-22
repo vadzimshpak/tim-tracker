@@ -1,5 +1,5 @@
 use crate::State;
-use chrono::Local;
+use chrono::{Duration, Local, NaiveDate};
 use rune::{Color, El, Icon, TextStyle, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
@@ -18,16 +18,22 @@ static STOP: Icon = Icon {
 pub struct TodayHeader;
 
 impl TodayHeader {
-    pub fn render(running: bool, k: &Kit) -> El {
+    pub fn render(date: NaiveDate, elapsed: Option<Duration>, k: &Kit) -> El {
         row()
             .w_full()
             .items_center()
-            .child(Self::render_date(k))
-            .child(Self::render_timer_button(running, k))
+            .gap(12.0)
+            .child(Self::render_date(date, k))
+            .children(elapsed.into_iter().map(|duration| {
+                text(super::format_duration(duration))
+                    .key("timer-elapsed")
+                    .color(k.c.text_base)
+            }))
+            .child(Self::render_timer_button(elapsed.is_some(), k))
     }
 
-    fn render_date(k: &Kit) -> El {
-        text(Local::now().format("Today, %B %-d, %Y").to_string())
+    fn render_date(date: NaiveDate, k: &Kit) -> El {
+        text(date.format("Today, %B %-d, %Y").to_string())
             .key("today-date")
             .font(TextStyle {
                 size: 18.0,
