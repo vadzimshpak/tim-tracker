@@ -52,18 +52,46 @@ fn query_range<'s>(
     }
 }
 
+fn period_condition(scope: WorkTimeScope) -> (&'static str, Option<i64>) {
+    match scope {
+        WorkTimeScope::All => ("1", None),
+        WorkTimeScope::Workspace(id) => (
+            "e.task_id IN (SELECT t.id FROM tasks t JOIN projects p ON t.project_id=p.id WHERE p.workspace_id=?3)",
+            Some(id.0),
+        ),
+        WorkTimeScope::Project(id) => (
+            "e.task_id IN (SELECT id FROM tasks WHERE project_id=?3)",
+            Some(id.0),
+        ),
+        WorkTimeScope::Task(id) => ("e.task_id=?3", Some(id.0)),
+        WorkTimeScope::Unassigned => ("e.task_id IS NULL", None),
+    }
+}
+
+pub(super) fn visit_periods(
+    db: &Connection,
+    filter: WorkTimeFilter,
+    visit: &mut dyn FnMut(NaiveDate, crate::model::WorkTime) -> StorageResult<()>,
+) -> StorageResult<()> {
+    filter.validate()?;
+    let (condition, id) = period_condition(filter.scope);
+    let sql = format!(
+        "SELECT e.* FROM periods e WHERE e.day BETWEEN ?1 AND ?2 AND {condition} ORDER BY e.day,e.started"
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let mut rows = query_range(&mut statement, filter, id)?;
+    while let Some(row) = rows.next()? {
+        visit(working_day(row.get("day")?)?, periods::decode(row)?)?;
+    }
+    Ok(())
+}
+
 pub(super) fn work_times(
     db: &Connection,
     filter: WorkTimeFilter,
 ) -> StorageResult<Vec<WorkTimeRecord>> {
     filter.validate()?;
-    let (condition, id) = match filter.scope {
-        WorkTimeScope::All => ("1", None),
-        WorkTimeScope::Workspace(id) => ("w.id=?3", Some(id.0)),
-        WorkTimeScope::Project(id) => ("p.id=?3", Some(id.0)),
-        WorkTimeScope::Task(id) => ("e.task_id=?3", Some(id.0)),
-        WorkTimeScope::Unassigned => ("e.task_id IS NULL", None),
-    };
+    let (condition, id) = period_condition(filter.scope);
     let sql = format!(
         "SELECT e.*,d.timezone,w.title AS workspace,p.title AS project,t.title AS task
         FROM periods e JOIN workdays d ON d.day=e.day

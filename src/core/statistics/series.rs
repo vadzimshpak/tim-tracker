@@ -43,7 +43,6 @@ pub fn load(
     grouping: Grouping,
     now: DateTime<Utc>,
 ) -> StorageResult<Vec<PeriodStats>> {
-    let periods = storage.work_times(filter)?;
     let counts = storage.completed_tasks_by_day(filter)?;
     let mut groups = BTreeMap::new();
     // Keep an entry for empty intervals, including a partial first or last month.
@@ -57,16 +56,17 @@ pub fn load(
                 active: None,
             });
     }
-    for row in periods {
+    storage.visit_periods(filter, &mut |day, period| {
         let group = groups
-            .get_mut(&grouping.key(row.day))
+            .get_mut(&grouping.key(day))
             .ok_or(StorageError::InvalidDay)?;
-        if row.period.is_running() {
-            group.active = Some((group.work.clone(), row.period));
+        if period.is_running() {
+            group.active = Some((group.work.clone(), period));
         } else {
-            group.work.include(&row.period, now);
+            group.work.include(&period, now);
         }
-    }
+        Ok(())
+    })?;
     for (date, count) in counts {
         let group = groups
             .get_mut(&grouping.key(date))

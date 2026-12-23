@@ -24,7 +24,10 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     let tracks_time = matches!(s.navigation.page, Page::Today | Page::Dashboard);
     let midnight_redraw = date_changed && (tracks_time || s.navigation.page == Page::Settings);
     let Some(last) = s.today.last_tick() else {
-        if date_changed && tracks_time {
+        if date_changed
+            && tracks_time
+            && (s.navigation.page == Page::Today || s.dashboard.loaded_day != Some(day.date))
+        {
             s.refresh_at(now.wall);
         }
         return midnight_redraw;

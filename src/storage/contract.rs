@@ -209,10 +209,17 @@ fn periods_filter_by_date_and_scope_including_archived_tasks(storage: &mut dyn S
     let from = start.date_naive();
     let to = from + Duration::days(2);
     let ids = |scope| {
+        let filter = WorkTimeFilter { from, to, scope };
+        let mut streamed = Vec::new();
         storage
-            .work_times(WorkTimeFilter { from, to, scope })
-            .unwrap()
-            .into_iter()
+            .visit_periods(filter, &mut |day, period| {
+                streamed.push((day, period.id));
+                Ok(())
+            })
+            .unwrap();
+        let rows = storage.work_times(filter).unwrap();
+        assert!(rows.iter().map(|r| (r.day, r.period.id)).eq(streamed));
+        rows.into_iter()
             .map(|r| r.period.task_id())
             .collect::<Vec<_>>()
     };

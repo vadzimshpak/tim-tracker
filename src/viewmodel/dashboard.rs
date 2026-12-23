@@ -7,9 +7,11 @@ use crate::core::{
 use crate::model::Currency;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
+
 #[derive(Default)]
 pub struct DashboardViewModel {
     pub data: LoadState<Vec<PeriodStats>>,
+    pub loaded_day: Option<NaiveDate>,
     pub range: Period,
     pub grouping: Grouping,
     pub chart_width: f32,
@@ -28,6 +30,7 @@ pub enum PeriodHover {
 
 impl DashboardViewModel {
     pub fn refresh(&mut self, storage: &dyn Storage, now: DateTime<Utc>) {
+        self.loaded_day = storage.settings().day(now).map(|d| d.date);
         self.data = self.load(storage, now).into();
         self.currency_open = false;
         self.currencies = match &self.data {
@@ -50,11 +53,7 @@ impl DashboardViewModel {
     }
 
     fn load(&self, storage: &dyn Storage, now: DateTime<Utc>) -> StorageResult<Vec<PeriodStats>> {
-        let today = storage
-            .settings()
-            .day(now)
-            .ok_or(StorageError::InvalidDay)?
-            .date;
+        let today = self.loaded_day.ok_or(StorageError::InvalidDay)?;
         let from = self.start(today).ok_or(StorageError::InvalidDateRange)?;
         series::load(
             storage,
@@ -144,5 +143,48 @@ fn ranges_start_on_calendar_boundaries() {
         assert_eq!(vm.start(today), NaiveDate::from_ymd_opt(year, 1, 1));
         vm.grouping = Grouping::Years;
         assert_eq!(vm.start(today), NaiveDate::from_ymd_opt(year - 4, 1, 1));
+    }
+}
+
+#[test]
+fn sqlite_dashboard_agrees_with_today_and_preserves_historical_currency() {
+    use crate::model::{ItemId, ParamOverride, WorkspaceParams};
+    use crate::viewmodel::today::TimelineEntriesViewModel;
+    use chrono::{Local, TimeZone};
+    let mut store = crate::storage::sqlite::SqliteStorage::open(":memory:").unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 13, 0, 0).unwrap();
+    store.change_timezone(chrono_tz::UTC, now).unwrap();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    let t = store.create_task(p, "Task").unwrap();
+    let rate = WorkspaceParams::parse_rate("20", Currency::Eur).unwrap();
+    store
+        .set_params(ItemId::Project(p), ParamOverride::Custom(rate))
+        .unwrap();
+    for seconds in [4, 2] {
+        let at = (now - Duration::seconds(seconds)).with_timezone(&Local);
+        let id = store.start_work_time(Some(t), at).unwrap();
+        store
+            .finish_work_time(id, at + Duration::seconds(1))
+            .unwrap();
+    }
+    store.complete_task(t, now.with_timezone(&Local)).unwrap();
+    store
+        .set_params(ItemId::Project(p), ParamOverride::Inherit)
+        .unwrap();
+    let today = TimelineEntriesViewModel::load(&store, now.with_timezone(&Local)).unwrap();
+    let mut vm = DashboardViewModel::default();
+    for grouping in [Grouping::Days, Grouping::Months, Grouping::Years] {
+        vm.grouping = grouping;
+        vm.refresh(&store, now);
+        assert_eq!(vm.currencies, [Currency::Eur]);
+        let LoadState::Ready(stats) = &vm.data else {
+            panic!("dashboard query failed")
+        };
+        assert_eq!(
+            stats.last().unwrap().work.earnings(),
+            today.summary.earnings()
+        );
+        assert_eq!(vm.metrics(stats), (Decimal::new(2, 2), 1));
     }
 }

@@ -133,6 +133,14 @@ impl Storage for SqliteStorage {
         query::work_times(&self.db, filter)
     }
 
+    fn visit_periods(
+        &self,
+        filter: WorkTimeFilter,
+        visit: &mut dyn FnMut(NaiveDate, WorkTime) -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        query::visit_periods(&self.db, filter, visit)
+    }
+
     fn completed_tasks_by_day(
         &self,
         filter: WorkTimeFilter,

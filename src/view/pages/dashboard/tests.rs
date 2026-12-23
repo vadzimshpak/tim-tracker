@@ -227,3 +227,22 @@ fn currency_selection_only_changes_earnings() {
     assert_eq!(rt.state.dashboard.currency(), Currency::Eur);
     assert_eq!(totals(&rt), (rust_decimal::Decimal::new(325, 1), 2));
 }
+
+#[test]
+fn failed_dashboard_load_can_be_retried() {
+    let store = crate::storage::memory::MemoryStorage::failing_next_entries_load();
+    let mut rt = Runtime::new(
+        State::with_storage(Box::new(store)),
+        crate::view::mainview::view,
+        (1000., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.1);
+    assert!(rt.presented("retry-load").is_some());
+    rt.click("retry-load");
+    rt.frame(0.2);
+    rt.frame(0.3);
+    assert!(rt.presented("dashboard-chart").is_some());
+    assert!(rt.presented("retry-load").is_none());
+}

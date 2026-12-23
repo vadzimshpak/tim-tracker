@@ -191,6 +191,18 @@ pub trait Storage {
     /// Includes archived tasks. Return rows in day and start-time order.
     fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>>;
 
+    /// Visit periods chronologically without retaining the whole history for a report.
+    fn visit_periods(
+        &self,
+        filter: WorkTimeFilter,
+        visit: &mut dyn FnMut(NaiveDate, WorkTime) -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        for row in self.work_times(filter)? {
+            visit(row.day, row.period)?;
+        }
+        Ok(())
+    }
+
     /// Counts by recorded working day, inclusive. Omits zero counts and undated archives.
     fn completed_tasks_by_day(
         &self,

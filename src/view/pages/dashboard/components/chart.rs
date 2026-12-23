@@ -56,6 +56,8 @@ pub(crate) fn metrics(
     let picker = (vm.currencies.len() > 1).then(|| currency_picker(vm, k, overlays));
     row()
         .key("dashboard-metrics")
+        .flex_wrap()
+        .min_w(0.)
         .gap(16.)
         .child(metric(
             "Earnings",
@@ -92,7 +94,7 @@ fn currency_picker(vm: &DashboardViewModel, k: &Kit, overlays: &mut Vec<El>) -> 
 
 fn metric(title: &str, value: String, color: Color, picker: Option<El>, k: &Kit) -> El {
     col()
-        .min_w(if picker.is_some() { 136. } else { 98. })
+        .min_w(if picker.is_some() { 136. } else { 86. })
         .gap(4.)
         .child(
             row()
