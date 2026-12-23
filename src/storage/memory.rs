@@ -9,10 +9,26 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 pub struct MemoryStorage {
+    last_workspace: i64,
+    last_project: i64,
+    last_task: i64,
     workspaces: HashMap<WorkspaceId, Workspace>,
     projects: HashMap<ProjectId, Project>,
     tasks: HashMap<TaskId, Task>,
     days: BTreeMap<NaiveDate, WorkDay>,
+}
+
+fn allocate(last: &mut i64) -> StorageResult<i64> {
+    *last = last.checked_add(1).ok_or(StorageError::IdExhausted)?;
+    Ok(*last)
+}
+
+fn validated_title(title: &str) -> StorageResult<&str> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(StorageError::EmptyTitle);
+    }
+    Ok(title)
 }
 
 impl Storage for MemoryStorage {
@@ -92,10 +108,7 @@ impl Storage for MemoryStorage {
     }
 
     fn rename(&mut self, item: ItemId, title: &str) -> StorageResult<()> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(StorageError::EmptyTitle);
-        }
+        let title = validated_title(title)?;
         let current = match item {
             ItemId::Workspace(id) => {
                 &mut self
@@ -123,17 +136,40 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn save_workspace(&mut self, workspace: Workspace) -> StorageResult<()> {
-        self.workspaces.insert(workspace.id, workspace);
-        Ok(())
+    fn create_workspace(&mut self, title: &str) -> StorageResult<WorkspaceId> {
+        let title = validated_title(title)?.to_owned();
+        let id = WorkspaceId(allocate(&mut self.last_workspace)?);
+        self.workspaces.insert(
+            id,
+            Workspace {
+                id,
+                title,
+                params: Default::default(),
+            },
+        );
+        Ok(id)
     }
 
-    fn save_project(&mut self, project: Project) -> StorageResult<()> {
-        if !self.workspaces.contains_key(&project.workspace_id) {
-            return Err(StorageError::MissingWorkspace(project.workspace_id));
+    fn create_project(
+        &mut self,
+        workspace_id: WorkspaceId,
+        title: &str,
+    ) -> StorageResult<ProjectId> {
+        if !self.workspaces.contains_key(&workspace_id) {
+            return Err(StorageError::MissingWorkspace(workspace_id));
         }
-        self.projects.insert(project.id, project);
-        Ok(())
+        let title = validated_title(title)?.to_owned();
+        let id = ProjectId(allocate(&mut self.last_project)?);
+        self.projects.insert(
+            id,
+            Project {
+                id,
+                title,
+                workspace_id,
+                params: Default::default(),
+            },
+        );
+        Ok(id)
     }
 
     fn complete_task(&mut self, id: TaskId) -> StorageResult<()> {
@@ -145,12 +181,24 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn save_task(&mut self, task: Task) -> StorageResult<()> {
-        if !self.projects.contains_key(&task.project_id) {
-            return Err(StorageError::MissingProject(task.project_id));
+    fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId> {
+        if !self.projects.contains_key(&project_id) {
+            return Err(StorageError::MissingProject(project_id));
         }
-        self.tasks.insert(task.id, task);
-        Ok(())
+        let title = validated_title(title)?.to_owned();
+        let id = TaskId(allocate(&mut self.last_task)?);
+        self.tasks.insert(
+            id,
+            Task {
+                id,
+                title,
+                project_id,
+                description: String::new(),
+                completed: false,
+                params: Default::default(),
+            },
+        );
+        Ok(id)
     }
 
     fn day(&self, date: NaiveDate) -> Option<&WorkDay> {
@@ -172,9 +220,9 @@ mod tests {
     use chrono::Local;
 
     const WORKSPACE: WorkspaceId = WorkspaceId(1);
-    const PROJECT: ProjectId = ProjectId(2);
-    const FIRST: TaskId = TaskId(3);
-    const SECOND: TaskId = TaskId(4);
+    const PROJECT: ProjectId = ProjectId(1);
+    const FIRST: TaskId = TaskId(1);
+    const SECOND: TaskId = TaskId(2);
 
     fn add_two_periods(day: &mut WorkDay, first: TaskId, second: TaskId) {
         let start = crate::core::calendar::start_of_day(day.date())
@@ -195,38 +243,19 @@ mod tests {
         }
     }
 
-    fn project() -> Project {
-        Project {
-            id: PROJECT,
-            workspace_id: WORKSPACE,
-            title: "Project".into(),
-            params: ParamOverride::default(),
-        }
-    }
-
-    fn task(id: TaskId, title: &str) -> Task {
-        Task {
-            id,
-            project_id: PROJECT,
-            title: title.into(),
-            description: String::new(),
-            completed: false,
-            params: ParamOverride::default(),
-        }
-    }
-
-    fn workspace(rate: &str) -> Workspace {
-        Workspace {
-            id: WORKSPACE,
-            title: "Test".into(),
-            params: WorkspaceParams::parse_rate(rate, Currency::Usd).unwrap(),
-        }
-    }
-
     fn storage_with_project() -> MemoryStorage {
         let mut storage = MemoryStorage::new();
-        storage.save_workspace(workspace("10")).unwrap();
-        storage.save_project(project()).unwrap();
+        assert_eq!(storage.create_workspace("Test").unwrap(), WORKSPACE);
+        storage
+            .set_params(
+                ItemId::Workspace(WORKSPACE),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("10", Currency::Usd).unwrap()),
+            )
+            .unwrap();
+        assert_eq!(
+            storage.create_project(WORKSPACE, "Project").unwrap(),
+            PROJECT
+        );
         storage
     }
 
@@ -236,42 +265,12 @@ mod tests {
 
         let mut storage = storage_with_project();
         let store: &mut dyn Storage = &mut storage;
-        let other = WorkspaceId(2);
-        let sibling = ProjectId(3);
-        let outside = ProjectId(4);
-        store
-            .save_workspace(Workspace {
-                id: other,
-                ..workspace("20")
-            })
-            .unwrap();
-        store
-            .save_project(Project {
-                id: sibling,
-                ..project()
-            })
-            .unwrap();
-        store
-            .save_project(Project {
-                id: outside,
-                workspace_id: other,
-                ..project()
-            })
-            .unwrap();
-        store.save_task(task(FIRST, "First")).unwrap();
-        store
-            .save_task(Task {
-                project_id: sibling,
-                ..task(SECOND, "Second")
-            })
-            .unwrap();
-        store
-            .save_task(Task {
-                project_id: outside,
-                ..task(TaskId(5), "Outside")
-            })
-            .unwrap();
-
+        let other = store.create_workspace("Other").unwrap();
+        let sibling = store.create_project(WORKSPACE, "Sibling").unwrap();
+        let outside = store.create_project(other, "Outside").unwrap();
+        assert_eq!(store.create_task(PROJECT, "First").unwrap(), FIRST);
+        assert_eq!(store.create_task(sibling, "Second").unwrap(), SECOND);
+        store.create_task(outside, "Outside").unwrap();
         let workspaces: HashSet<_> = store.workspaces().iter().map(|w| w.id).collect();
         assert_eq!(workspaces, HashSet::from([WORKSPACE, other]));
         let projects: HashSet<_> = store
@@ -298,7 +297,7 @@ mod tests {
     #[test]
     fn completing_a_task_keeps_its_history_and_project_link() {
         let mut storage = storage_with_project();
-        storage.save_task(task(FIRST, "Review")).unwrap();
+        storage.create_task(PROJECT, "Review").unwrap();
         storage
             .today_mut()
             .add_work_time(WorkTime::start(Some(snapshot(FIRST))))
@@ -331,7 +330,7 @@ mod tests {
     #[test]
     fn hourly_rate_overrides_can_return_to_live_inheritance() {
         let mut storage = storage_with_project();
-        storage.save_task(task(FIRST, "Task")).unwrap();
+        storage.create_task(PROJECT, "Task").unwrap();
         let workspace = ItemId::Workspace(WORKSPACE);
         let project = ItemId::Project(PROJECT);
         let task = ItemId::Task(FIRST);
@@ -362,12 +361,17 @@ mod tests {
     fn inherited_task_follows_workspace_changes() {
         let mut storage = storage_with_project();
         let store: &mut dyn Storage = &mut storage;
-        store.save_task(task(FIRST, "First")).unwrap();
+        store.create_task(PROJECT, "First").unwrap();
         assert_eq!(
             store.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(10)
         );
-        store.save_workspace(workspace("15")).unwrap();
+        store
+            .set_params(
+                ItemId::Workspace(WORKSPACE),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("15", Currency::Usd).unwrap()),
+            )
+            .unwrap();
         assert_eq!(
             store.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(15)
@@ -377,14 +381,19 @@ mod tests {
     #[test]
     fn task_can_override_project_settings_and_return_to_inheritance() {
         let mut storage = storage_with_project();
-        let mut project = project();
-        project.params =
-            ParamOverride::Custom(WorkspaceParams::parse_rate("20", Currency::Usd).unwrap());
-        storage.save_project(project).unwrap();
-        let mut custom = task(FIRST, "First");
-        custom.params =
-            ParamOverride::Custom(WorkspaceParams::parse_rate("0", Currency::Usd).unwrap());
-        storage.save_task(custom).unwrap();
+        storage
+            .set_params(
+                ItemId::Project(PROJECT),
+                ParamOverride::Custom(WorkspaceParams::default()),
+            )
+            .unwrap();
+        storage.create_task(PROJECT, "First").unwrap();
+        storage
+            .set_params(
+                ItemId::Task(FIRST),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("0", Currency::Usd).unwrap()),
+            )
+            .unwrap();
         assert_eq!(
             storage.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(0)
@@ -398,7 +407,9 @@ mod tests {
             rust_decimal::Decimal::from(20)
         );
 
-        storage.save_task(task(FIRST, "First")).unwrap();
+        storage
+            .set_params(ItemId::Task(FIRST), ParamOverride::Inherit)
+            .unwrap();
         assert_eq!(
             storage.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(20)
@@ -416,11 +427,11 @@ mod tests {
     fn missing_parents_are_rejected() {
         let mut storage = MemoryStorage::new();
         assert_eq!(
-            storage.save_project(project()),
+            storage.create_project(WORKSPACE, "Project"),
             Err(StorageError::MissingWorkspace(WORKSPACE))
         );
         assert_eq!(
-            storage.save_task(task(FIRST, "First")),
+            storage.create_task(PROJECT, "First"),
             Err(StorageError::MissingProject(PROJECT))
         );
         assert!(storage.project(PROJECT).is_none());
@@ -430,7 +441,7 @@ mod tests {
     #[test]
     fn periods_share_the_current_task_and_its_parents() {
         let mut storage = storage_with_project();
-        storage.save_task(task(FIRST, "Original")).unwrap();
+        storage.create_task(PROJECT, "Original").unwrap();
         add_two_periods(storage.today_mut(), FIRST, FIRST);
         storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
@@ -496,8 +507,8 @@ mod tests {
     #[test]
     fn today_reuses_one_day_and_keeps_periods_in_order() {
         let mut storage = storage_with_project();
-        storage.save_task(task(FIRST, "First")).unwrap();
-        storage.save_task(task(SECOND, "Second")).unwrap();
+        storage.create_task(PROJECT, "First").unwrap();
+        storage.create_task(PROJECT, "Second").unwrap();
         let today = Local::now().date_naive();
         let yesterday = today.pred_opt().unwrap();
         let yesterday_noon = yesterday

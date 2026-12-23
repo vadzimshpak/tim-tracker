@@ -89,10 +89,14 @@ pub trait Storage {
 
     fn rename(&mut self, item: ItemId, title: &str) -> StorageResult<()>;
 
-    fn save_workspace(&mut self, workspace: Workspace) -> StorageResult<()>;
-    fn save_project(&mut self, project: Project) -> StorageResult<()>;
+    fn create_workspace(&mut self, title: &str) -> StorageResult<WorkspaceId>;
+    fn create_project(
+        &mut self,
+        workspace_id: WorkspaceId,
+        title: &str,
+    ) -> StorageResult<ProjectId>;
     fn complete_task(&mut self, id: TaskId) -> StorageResult<()>;
-    fn save_task(&mut self, task: Task) -> StorageResult<()>;
+    fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 
     fn day(&self, date: NaiveDate) -> Option<&WorkDay>;
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;

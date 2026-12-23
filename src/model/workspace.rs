@@ -1,13 +1,13 @@
 use crate::model::money::{Currency, Money};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct WorkspaceId(pub u64);
+pub struct WorkspaceId(pub i64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ProjectId(pub u64);
+pub struct ProjectId(pub i64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TaskId(pub u64);
+pub struct TaskId(pub i64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemId {

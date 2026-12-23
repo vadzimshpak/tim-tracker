@@ -1,7 +1,5 @@
-use crate::core::storage::{Storage, StorageError, StorageResult};
-use crate::model::workspace::{
-    Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
-};
+use crate::core::storage::{Storage, StorageResult};
+use crate::model::workspace::{ProjectId, WorkspaceId};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectLevel {
@@ -16,48 +14,23 @@ impl ProjectLevel {
     pub fn add(self, storage: &mut dyn Storage) -> StorageResult<()> {
         match self {
             Self::Workspaces => {
-                let id = next_id(|id| storage.workspace(WorkspaceId(id)).is_some())?;
-                storage.save_workspace(Workspace {
-                    id: WorkspaceId(id),
-                    title: next_title(
-                        "Workspace",
-                        storage.workspaces().iter().map(|w| w.title.as_str()),
-                    ),
-                    params: WorkspaceParams::default(),
-                })
+                let items = storage.workspaces();
+                let title = next_title("Workspace", items.iter().map(|w| w.title.as_str()));
+                storage.create_workspace(&title)?;
             }
-            Self::Projects(workspace_id) => {
-                let id = next_id(|id| storage.project(ProjectId(id)).is_some())?;
-                let projects = storage.projects_by_workspace(workspace_id);
-                let title = next_title("Project", projects.iter().map(|p| p.title.as_str()));
-                storage.save_project(Project {
-                    id: ProjectId(id),
-                    workspace_id,
-                    title,
-                    params: Default::default(),
-                })
+            Self::Projects(id) => {
+                let items = storage.projects_by_workspace(id);
+                let title = next_title("Project", items.iter().map(|p| p.title.as_str()));
+                storage.create_project(id, &title)?;
             }
-            Self::Tasks(project_id) | Self::Archive(project_id) => {
-                let id = next_id(|id| storage.task(TaskId(id)).is_some())?;
-                let tasks = storage.tasks_by_project(project_id);
-                let title = next_title("Task", tasks.iter().map(|t| t.title.as_str()));
-                storage.save_task(Task {
-                    id: TaskId(id),
-                    project_id,
-                    title,
-                    description: String::new(),
-                    completed: false,
-                    params: Default::default(),
-                })
+            Self::Tasks(id) | Self::Archive(id) => {
+                let items = storage.tasks_by_project(id);
+                let title = next_title("Task", items.iter().map(|t| t.title.as_str()));
+                storage.create_task(id, &title)?;
             }
         }
+        Ok(())
     }
-}
-
-fn next_id(in_use: impl Fn(u64) -> bool) -> StorageResult<u64> {
-    (1..=u64::MAX)
-        .find(|&id| !in_use(id))
-        .ok_or(StorageError::IdExhausted)
 }
 
 fn next_title<'a>(prefix: &str, titles: impl Iterator<Item = &'a str>) -> String {
@@ -75,6 +48,7 @@ fn next_title<'a>(prefix: &str, titles: impl Iterator<Item = &'a str>) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::workspace::TaskId;
     use crate::storage::memory::MemoryStorage;
     use crate::viewmodel::today::TodayViewModel;
 
