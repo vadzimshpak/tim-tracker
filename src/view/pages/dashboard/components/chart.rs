@@ -30,27 +30,27 @@ fn bar(shape: Shape, x: f32, width: f32, fraction: f32, color: Color) -> Shape {
 
 pub(crate) fn chart(stats: &[PeriodStats], vm: &DashboardViewModel, k: &Kit) -> El {
     let width = vm.chart_width;
-    let earnings = Color::srgb(0x43D69C);
-    let tasks = Color::srgb(0x73ABFF);
-    let (usd, count) = vm.metrics(stats);
-    col()
+    el().key("dashboard-chart")
         .w_full()
-        .gap(20.)
-        .child(
-            row()
-                .w_full()
-                .gap(24.)
-                .child(metric("Earnings", format!("${usd}"), earnings, k))
-                .child(metric("Tasks done", count.to_string(), tasks, k)),
-        )
-        .child(
-            el().key("dashboard-chart")
-                .w_full()
-                .h(HEIGHT + 48.)
-                .clip_soft(0.)
-                .on_layout(|s: &mut State, [_, _, w, _]| s.dashboard.chart_width = w)
-                .children((width > 90.).then(|| plot(stats, vm, earnings, tasks, k))),
-        )
+        .h(HEIGHT + 48.)
+        .clip_soft(0.)
+        .on_layout(|s: &mut State, [_, _, w, _]| s.dashboard.chart_width = w)
+        .children((width > 90.).then(|| plot(stats, vm, earnings_color(), tasks_color(), k)))
+}
+
+fn earnings_color() -> Color {
+    Color::srgb(0x43D69C)
+}
+fn tasks_color() -> Color {
+    Color::srgb(0x73ABFF)
+}
+
+pub(crate) fn metrics((usd, count): (u32, u32), k: &Kit) -> El {
+    row()
+        .key("dashboard-metrics")
+        .gap(24.)
+        .child(metric("Earnings", format!("${usd}"), earnings_color(), k))
+        .child(metric("Tasks done", count.to_string(), tasks_color(), k))
 }
 
 fn metric(title: &str, value: String, color: Color, k: &Kit) -> El {

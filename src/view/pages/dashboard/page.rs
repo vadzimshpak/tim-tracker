@@ -1,4 +1,4 @@
-use super::components::{chart, grouping_picker, period_picker};
+use super::components::{chart, grouping_picker, metrics, period_picker};
 use crate::state::State;
 use crate::view::components::tweaks::ElTweaks;
 use crate::viewmodel::dashboard::{Grouping, Period};
@@ -56,16 +56,17 @@ pub fn render(s: &State, k: &Kit) -> El {
                         .justify_between()
                         .flex_wrap()
                         .gap(8.)
-                        .children(
-                            (vm.grouping == Grouping::Days)
-                                .then(|| period_picker(vm.range, k).key("period-picker")),
-                        )
+                        .child(metrics(vm.metrics(&stats), k))
                         .child(
                             text(dates)
                                 .key("dashboard-dates")
                                 .font(k.ty.body_medium)
                                 .color(k.c.text_base),
                         ),
+                )
+                .children(
+                    (vm.grouping == Grouping::Days)
+                        .then(|| period_picker(vm.range, k).key("period-picker")),
                 )
                 .child(chart(&stats, vm, k)),
         )

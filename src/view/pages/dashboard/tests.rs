@@ -19,10 +19,12 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     assert!(tx + tw < gx && gy + gh < cy);
     assert!((ty + th / 2. - gy - gh / 2.).abs() < 1.);
     assert!((gx + gw - cx - cw).abs() < 1.);
-    let [x, y, w, h] = rt.presented("range-month").unwrap().0;
+    let [x, y, w, h] = rt.presented("dashboard-metrics").unwrap().0;
     let [left, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
     assert!(x + w < left);
     assert!((y + h / 2. - top - height / 2.).abs() < 1.);
+    let [px, py, _, _] = rt.presented("period-picker").unwrap().0;
+    assert!((px - x).abs() < 1. && py >= y + h);
     let initial = rt.presented("dashboard-bars").unwrap().0[2];
     assert_eq!(rt.state.dashboard.range, Period::Week);
     rt.click("range-month");
@@ -43,8 +45,9 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     rt.frame(0.3);
     rt.frame(1.0);
     rt.frame(1.1);
-    let [_, y, _, h] = rt.presented("range-month").unwrap().0;
-    let [_, top, _, _] = rt.presented("dashboard-dates").unwrap().0;
+    let [_, y, _, h] = rt.presented("dashboard-metrics").unwrap().0;
+    let [_, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
+    assert!(rt.presented("period-picker").unwrap().0[1] >= top + height);
     assert!(top >= y + h);
     let narrow = rt.presented("dashboard-bars").unwrap().0[2];
     assert!(narrow > 80. && narrow < initial);
