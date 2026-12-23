@@ -4,7 +4,7 @@ use crate::model::workspace::{ItemId, TaskId, WorkspaceParams};
 
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
-use crate::viewmodel::projects::{ProjectData, ProjectLevel};
+use crate::viewmodel::projects::ProjectsViewModel;
 use crate::viewmodel::today::{ClockReading, TimerError, TodayViewModel};
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
@@ -23,14 +23,13 @@ pub(crate) struct Selection {
 pub struct State {
     pub(crate) data_unavailable: bool,
     pub(crate) selection: Selection,
-    pub(crate) project_data: ProjectData,
     pub(crate) notice: Option<Notice>,
     pub(crate) rate: Option<rate::RateDraft>,
     pub(crate) rename: Option<RenameDraft>,
     pub(crate) page: Page,
     pub(crate) sidebar: PaneState,
     pub(crate) selected_task: Option<TaskId>,
-    pub(crate) projects: ProjectLevel,
+    pub(crate) projects: ProjectsViewModel,
     pub(crate) today: TodayViewModel,
     pub(crate) storage: Box<dyn Storage>,
 }
@@ -44,7 +43,7 @@ impl State {
     pub(crate) fn refresh_at(&mut self, now: chrono::DateTime<chrono::Local>) {
         if let Err(error) = self.load_page(now) {
             self.selection = Selection::default();
-            self.project_data = ProjectData::Workspaces(Vec::new());
+            self.projects.clear_data();
             self.today.entries = Default::default();
             self.data_unavailable = true;
             self.report_storage_error(&error);
@@ -66,7 +65,7 @@ impl State {
             None => Selection::default(),
         };
         match self.page {
-            Page::Projects => self.project_data = self.projects.load(storage)?,
+            Page::Projects => self.projects.refresh(storage)?,
             Page::Today => {
                 self.today.entries =
                     crate::viewmodel::today::TimelineEntriesViewModel::load(storage, now)?
@@ -137,14 +136,13 @@ impl State {
         Self {
             data_unavailable: false,
             selection: Selection::default(),
-            project_data: ProjectData::Workspaces(Vec::new()),
             notice: None,
             rate: None,
             rename: None,
             page: Page::default(),
             sidebar: PaneState::new(240.0).range(180.0, 400.0),
             selected_task: None,
-            projects: ProjectLevel::default(),
+            projects: ProjectsViewModel::default(),
             today: TodayViewModel::default(),
             storage,
         }

@@ -7,7 +7,7 @@ pub(super) fn navigate(element: El, level: ProjectLevel) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.projects = level;
+            s.projects.level = level;
             s.refresh();
             tx.instant();
         })

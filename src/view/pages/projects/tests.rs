@@ -57,7 +57,10 @@ fn creates_and_navigates_the_hierarchy_from_an_empty_grid() {
     assert!(first[1] < second[1] && second[1] < rt.presented("add-task").unwrap().0[1]);
     rt.click("back-projects");
     rt.frame(7.);
-    assert_eq!(rt.state.projects, ProjectLevel::Projects(WorkspaceId(1)));
+    assert_eq!(
+        rt.state.projects.level,
+        ProjectLevel::Projects(WorkspaceId(1))
+    );
     rt.click("back-workspaces");
     rt.frame(8.);
     let card = rt.presented("workspace-1").unwrap().0;
@@ -102,10 +105,10 @@ fn pencil_edits_names_in_place_without_opening_cards() {
         let t = index as f64 + 1.;
         rt.click(&format!("add-{kind}"));
         rt.frame(t);
-        let level = rt.state.projects;
+        let level = rt.state.projects.level;
         rt.click(&format!("rename-{kind}-1"));
         rt.frame(t + 0.1);
-        assert_eq!(rt.state.projects, level);
+        assert_eq!(rt.state.projects.level, level);
         assert!(rt.presented("rename-input").is_some(), "{kind}");
         key(&mut rt, Key::Text(format!("  {title}  ")), t + 0.2);
         key(&mut rt, Key::Enter, t + 0.3);
@@ -314,7 +317,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     };
     click(&mut rt, "add-workspace");
     click(&mut rt, "rate-workspace-1");
-    assert_eq!(rt.state.projects, ProjectLevel::Workspaces);
+    assert_eq!(rt.state.projects.level, ProjectLevel::Workspaces);
     assert!(rt.presented("rate-mode-trigger").is_none());
     assert!(rt.presented("rate-input").is_some());
     rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("42,50"));

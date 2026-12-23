@@ -11,8 +11,8 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
     if let Some(draft) = &s.rate {
         rate_dialog::render(draft, k, overlays);
     }
-    let level = s.projects;
-    let (heading, items) = match &s.project_data {
+    let level = s.projects.level;
+    let (heading, items) = match &s.projects.data {
         ProjectData::Workspaces(spaces) => (
             "Workspaces",
             grid(
@@ -61,7 +61,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         .px(24.)
         .py(16.)
         .gap(16.)
-        .children(breadcrumbs::render(level, &s.project_data, k))
+        .children(breadcrumbs::render(level, &s.projects.data, k))
         .child(
             text(heading)
                 .key("projects-heading")
