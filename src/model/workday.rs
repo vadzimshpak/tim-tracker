@@ -1,6 +1,6 @@
 use super::{TaskSnapshot, WorkTime, WorkTimeError};
-use crate::core::calendar::next_day_start;
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use crate::core::calendar::DaySpan;
+use chrono::{DateTime, NaiveDate, Utc};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum WorkDayError {
@@ -14,26 +14,20 @@ pub enum WorkDayError {
 
 #[derive(Clone)]
 pub struct WorkDay {
-    date: NaiveDate,
+    pub(crate) span: DaySpan,
     work_times: Vec<WorkTime>,
 }
 
-impl Default for WorkDay {
-    fn default() -> Self {
-        Self::new(Local::now().date_naive())
-    }
-}
-
 impl WorkDay {
-    pub fn new(date: NaiveDate) -> Self {
+    pub fn new(span: DaySpan) -> Self {
         Self {
-            date,
+            span,
             work_times: Vec::new(),
         }
     }
 
     pub fn date(&self) -> NaiveDate {
-        self.date
+        self.span.date
     }
 
     pub fn work_times(&self) -> &[WorkTime] {
@@ -41,7 +35,7 @@ impl WorkDay {
     }
 
     pub fn add_work_time(&mut self, period: WorkTime) -> Result<(), WorkDayError> {
-        if period.started_at().with_timezone(&Local).date_naive() != self.date() {
+        if period.started_at() < self.span.start || period.started_at() >= self.span.end {
             return Err(WorkDayError::WrongDate);
         }
         if let Some(end) = period.ended_at() {
@@ -50,6 +44,15 @@ impl WorkDay {
             return Err(WorkDayError::AlreadyRunning);
         }
 
+        self.insert(period)
+    }
+
+    // Pre-timezone records have a stored date but no reliable local offset.
+    pub(crate) fn restore_legacy(&mut self, period: WorkTime) -> Result<(), WorkDayError> {
+        self.insert(period)
+    }
+
+    fn insert(&mut self, period: WorkTime) -> Result<(), WorkDayError> {
         // Sorted, disjoint periods can only overlap their immediate neighbours.
         let index = self
             .work_times
@@ -69,7 +72,7 @@ impl WorkDay {
     }
 
     fn validate_end(&self, end: DateTime<Utc>) -> Result<(), WorkDayError> {
-        if next_day_start(self.date()).is_none_or(|boundary| end > boundary) {
+        if end > self.span.end {
             return Err(WorkDayError::OutsideDay);
         }
         Ok(())
@@ -98,7 +101,7 @@ impl WorkDay {
 mod tests {
     use super::*;
     use crate::model::WorkTimeId;
-    use chrono::{Duration, TimeZone};
+    use chrono::{Duration, Local, TimeZone};
 
     fn finished(start: DateTime<Utc>, end: DateTime<Utc>) -> WorkTime {
         let mut period = WorkTime::start_at(WorkTimeId(1), None, start);
@@ -109,7 +112,7 @@ mod tests {
     #[test]
     fn short_periods_are_removed_but_exactly_one_second_is_kept() {
         let start = start_time();
-        let mut day = WorkDay::new(start.with_timezone(&Local).date_naive());
+        let mut day = WorkDay::new(crate::model::Settings::default().day(start).unwrap());
         for millis in [0, 999, 1000] {
             day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, start))
                 .unwrap();
@@ -124,7 +127,7 @@ mod tests {
     fn only_disjoint_periods_are_inserted_in_order() {
         let start = start_time();
         let at = |sec| start + Duration::seconds(sec);
-        let mut day = WorkDay::new(start.with_timezone(&Local).date_naive());
+        let mut day = WorkDay::new(crate::model::Settings::default().day(start).unwrap());
         day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, at(30)))
             .unwrap();
         assert_eq!(
@@ -155,8 +158,9 @@ mod tests {
     #[test]
     fn day_accepts_an_end_but_not_a_start_at_next_midnight() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
-        let mut day = WorkDay::new(date);
-        let midnight = next_day_start(date).unwrap().to_utc();
+        let mut day =
+            WorkDay::new(DaySpan::new(date, crate::model::Settings::default().timezone).unwrap());
+        let midnight = day.span.end;
         let start = midnight - Duration::minutes(1);
         let late = midnight + Duration::seconds(1);
         assert_eq!(

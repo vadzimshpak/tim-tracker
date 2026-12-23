@@ -55,12 +55,14 @@ struct Timer {
 pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
     pub entries: LoadState<TimelineEntriesViewModel>,
-    current_date: Option<NaiveDate>,
+    scheduled_day: Option<crate::core::calendar::DaySpan>,
+    pub display_date: Option<NaiveDate>,
     timer: Option<Timer>,
 }
 
 impl TodayViewModel {
     pub fn refresh_entries(&mut self, storage: &dyn Storage, now: DateTime<Local>) {
+        self.display_date = storage.settings().day(now.to_utc()).map(|day| day.date);
         self.entries = TimelineEntriesViewModel::load(storage, now).into();
     }
 
@@ -73,8 +75,8 @@ impl TodayViewModel {
     }
 
     /// The first poll also needs to schedule the next local midnight.
-    pub fn update_date(&mut self, date: NaiveDate) -> bool {
-        self.current_date.replace(date) != Some(date)
+    pub fn update_day(&mut self, day: crate::core::calendar::DaySpan) -> bool {
+        self.scheduled_day.replace(day) != Some(day)
     }
 
     pub fn is_timer_running(&self) -> bool {
@@ -115,7 +117,10 @@ impl TodayViewModel {
             last_tick: now,
             saved_minute: 0,
         });
-        self.timeline.select_time(now.time());
+        if let Some(day) = storage.settings().day(now.to_utc()) {
+            self.timeline
+                .select_time(now.with_timezone(&day.zone).time());
+        }
         Ok(())
     }
 
@@ -160,8 +165,11 @@ impl TodayViewModel {
             return Ok(());
         };
         let last = timer.last_tick;
-        let changed =
-            clock.drift_exceeds_limit(timer.started) || clock.wall.date_naive() < last.date_naive();
+        let day = storage
+            .settings()
+            .day(last.to_utc())
+            .ok_or(TimerError::Storage(StorageError::InvalidDay))?;
+        let changed = clock.drift_exceeds_limit(timer.started) || clock.wall.to_utc() < day.start;
         let now = if changed { last } else { clock.wall.max(last) };
         if changed || !matches!(action, TimerAction::Tick) {
             match action {
@@ -177,7 +185,7 @@ impl TodayViewModel {
                 .duration_since(timer.started.monotonic)
                 .as_secs()
                 / 60;
-            if minute > timer.saved_minute || now.date_naive() != last.date_naive() {
+            if minute > timer.saved_minute || now.to_utc() >= day.end {
                 timer.id = storage
                     .checkpoint_work_time(timer.id, now)
                     .map_err(TimerError::Storage)?;
@@ -185,7 +193,10 @@ impl TodayViewModel {
             }
             timer.last_tick = now;
         }
-        self.timeline.select_time(now.time());
+        if let Some(day) = storage.settings().day(now.to_utc()) {
+            self.timeline
+                .select_time(now.with_timezone(&day.zone).time());
+        }
         if changed {
             return Err(TimerError::ClockChanged);
         }

@@ -14,3 +14,10 @@ impl Default for Settings {
         Self { timezone }
     }
 }
+
+impl Settings {
+    pub fn day(self, at: chrono::DateTime<chrono::Utc>) -> Option<crate::core::calendar::DaySpan> {
+        let date = at.with_timezone(&self.timezone).date_naive();
+        crate::core::calendar::DaySpan::new(date, self.timezone)
+    }
+}

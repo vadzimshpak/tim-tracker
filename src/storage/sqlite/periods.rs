@@ -1,6 +1,7 @@
 use super::catalog::rate;
-use crate::core::calendar::next_day_start;
+use crate::core::calendar::DaySpan;
 use crate::core::storage::{StorageError, StorageResult};
+use crate::model::Settings;
 use crate::model::{TaskId, TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -39,17 +40,35 @@ pub(super) fn active(db: &Connection) -> StorageResult<Option<WorkTime>> {
     stmt.query([])?.next()?.map(decode).transpose()
 }
 
+pub(super) fn zone(row: &Row<'_>) -> StorageResult<chrono_tz::Tz> {
+    row.get::<_, String>("timezone")?
+        .parse()
+        .map_err(|_| StorageError::InvalidDay)
+}
+
 pub(super) fn day(db: &Connection, date: NaiveDate) -> StorageResult<Option<WorkDay>> {
     let mut stmt = db.prepare(
-        "SELECT p.* FROM workdays d LEFT JOIN periods p ON p.day=d.day
+        "SELECT p.*,d.timezone,d.starts_at FROM workdays d LEFT JOIN periods p ON p.day=d.day
          WHERE d.day=? ORDER BY p.started",
     )?;
     let mut rows = stmt.query([date.to_string()])?;
     let mut result = None;
     while let Some(row) = rows.next()? {
-        let day = result.get_or_insert_with(|| WorkDay::new(date));
+        let start: Option<String> = row.get("starts_at")?;
+        if result.is_none() {
+            let mut span = DaySpan::new(date, zone(row)?).ok_or(StorageError::InvalidDay)?;
+            if let Some(value) = &start {
+                span.start = parse(value)?;
+            }
+            result = Some(WorkDay::new(span));
+        }
         if row.get::<_, Option<i64>>("id")?.is_some() {
-            day.add_work_time(decode(row)?)?;
+            let day = result.as_mut().ok_or(StorageError::InvalidDay)?;
+            if start.is_some() {
+                day.add_work_time(decode(row)?)?;
+            } else {
+                day.restore_legacy(decode(row)?)?;
+            }
         }
     }
     Ok(result)
@@ -57,13 +76,15 @@ pub(super) fn day(db: &Connection, date: NaiveDate) -> StorageResult<Option<Work
 
 pub(super) fn start(
     db: &Connection,
+    settings: Settings,
     task: Option<TaskSnapshot>,
     at: DateTime<Local>,
 ) -> StorageResult<WorkTimeId> {
     if active(db)?.is_some() {
         return Err(WorkDayError::AlreadyRunning.into());
     }
-    let date = at.date_naive().to_string();
+    let span = settings.day(at.to_utc()).ok_or(StorageError::InvalidDay)?;
+    let date = span.date.to_string();
     let time = stamp(at.to_utc());
     if db.query_row(
         "SELECT EXISTS(SELECT 1 FROM periods WHERE day=? AND ended>?)",
@@ -73,8 +94,10 @@ pub(super) fn start(
         return Err(WorkDayError::OverlappingPeriod.into());
     }
     db.execute(
-        "INSERT INTO workdays(day) VALUES (?) ON CONFLICT DO NOTHING",
-        [&date],
+        "INSERT INTO workdays(day,timezone,starts_at) VALUES (?,?,?)
+         ON CONFLICT(day) DO UPDATE SET timezone=excluded.timezone,starts_at=excluded.starts_at
+         WHERE NOT EXISTS(SELECT 1 FROM periods WHERE day=excluded.day)",
+        params![date, span.zone.name(), stamp(span.start)],
     )?;
     db.execute(
         "INSERT INTO periods(day,task_id,rate,currency,started,confirmed)
@@ -110,6 +133,7 @@ fn end(
 
 pub(super) fn update(
     db: &Connection,
+    settings: Settings,
     mut id: WorkTimeId,
     date: NaiveDate,
     stop: Option<DateTime<Local>>,
@@ -129,11 +153,18 @@ pub(super) fn update(
         return Err(StorageError::InvalidDay);
     }
     while current < date {
-        let at = next_day_start(current).ok_or(StorageError::InvalidDay)?;
         let mut workday = day(db, current)?.ok_or(StorageError::InvalidDay)?;
+        let at = workday.span.end.with_timezone(&Local);
+        let next = settings
+            .day(at.to_utc())
+            .ok_or(StorageError::InvalidDay)?
+            .date;
+        if next <= workday.date() || next > date {
+            return Err(StorageError::InvalidDay);
+        }
         let task = end(db, &mut workday, id, at)?;
-        id = start(db, task, at)?;
-        current = at.date_naive();
+        id = start(db, settings, task, at)?;
+        current = next;
     }
     if let Some(at) = stop {
         let mut workday = day(db, current)?.ok_or(StorageError::InvalidDay)?;
@@ -177,13 +208,13 @@ fn periods_keep_subsecond_precision_and_reject_overlaps() {
     let db = &store.db;
     let at = crate::core::calendar::start_of_day(Local::now().date_naive()).unwrap()
         + chrono::Duration::nanoseconds(123456789);
-    let id = start(db, None, at).unwrap();
+    let id = start(db, store.settings, None, at).unwrap();
     assert_eq!(active(db).unwrap().unwrap().started_at(), at.to_utc());
     let stop = at + chrono::Duration::seconds(3);
-    update(db, id, stop.date_naive(), Some(stop)).unwrap();
+    update(db, store.settings, id, stop.date_naive(), Some(stop)).unwrap();
     assert!(active(db).unwrap().is_none());
     assert_eq!(
-        start(db, None, at),
+        start(db, store.settings, None, at),
         Err(StorageError::Day(WorkDayError::OverlappingPeriod))
     );
 }

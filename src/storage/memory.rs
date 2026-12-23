@@ -1,5 +1,4 @@
 use super::title::validated_title;
-use crate::core::calendar::next_day_start;
 use crate::core::storage::{
     Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
 };
@@ -70,11 +69,11 @@ impl MemoryStorage {
         let mut changes = Vec::new();
         // Validate the entire rollover, including a possible stop, before publishing any day.
         while day.date() < date {
-            let at = next_day_start(day.date()).ok_or(StorageError::InvalidDay)?;
+            let at = day.span.end;
             let task = day.end_active(at.to_utc())?;
             changes.push(day);
-            let next = at.date_naive();
-            day = self.day(next)?.unwrap_or_else(|| WorkDay::new(next));
+            let span = self.settings.day(at).ok_or(StorageError::InvalidDay)?;
+            day = self.day(span.date)?.unwrap_or_else(|| WorkDay::new(span));
             current = WorkTimeId(allocate(&mut last_id)?);
             day.add_work_time(WorkTime::start_at(current, task, at.to_utc()))?;
         }
@@ -276,10 +275,10 @@ impl Storage for MemoryStorage {
             return Err(StorageError::InvalidDateRange);
         }
         let mut rows = Vec::new();
-        for period in self
+        for (zone, period) in self
             .days
             .range(filter.from..=filter.to)
-            .flat_map(|(_, day)| day.work_times())
+            .flat_map(|(_, day)| day.work_times().iter().map(|p| (day.span.zone, p)))
         {
             let task = period.task_id().and_then(|id| self.tasks.get(&id));
             let project = task.and_then(|t| self.projects.get(&t.project_id));
@@ -299,6 +298,7 @@ impl Storage for MemoryStorage {
                     _ => None,
                 };
                 rows.push(WorkTimeRecord {
+                    zone,
                     period: period.clone(),
                     path,
                 });
@@ -325,12 +325,16 @@ impl Storage for MemoryStorage {
             return Err(WorkDayError::AlreadyRunning.into());
         }
         let snapshot = task.map(|id| self.snapshot(id)).transpose()?;
-        let date = at.date_naive();
+        let span = self
+            .settings
+            .day(at.to_utc())
+            .ok_or(StorageError::InvalidDay)?;
+        let date = span.date;
         let mut last_id = self.last_period;
         let id = WorkTimeId(allocate(&mut last_id)?);
         self.days
             .entry(date)
-            .or_insert_with(|| WorkDay::new(date))
+            .or_insert_with(|| WorkDay::new(span))
             .add_work_time(WorkTime::start_at(id, snapshot, at.to_utc()))?;
         self.last_period = last_id;
         Ok(id)
@@ -339,15 +343,29 @@ impl Storage for MemoryStorage {
         if std::mem::take(&mut self.fail_stop_once) {
             return Err(StorageError::Database("Stop failed".into()));
         }
-        self.update_period(id, at.date_naive(), Some(at))
-            .map(|_| ())
+        self.update_period(
+            id,
+            self.settings
+                .day(at.to_utc())
+                .ok_or(StorageError::InvalidDay)?
+                .date,
+            Some(at),
+        )
+        .map(|_| ())
     }
     fn checkpoint_work_time(
         &mut self,
         id: WorkTimeId,
         at: DateTime<Local>,
     ) -> StorageResult<WorkTimeId> {
-        self.update_period(id, at.date_naive(), None)
+        self.update_period(
+            id,
+            self.settings
+                .day(at.to_utc())
+                .ok_or(StorageError::InvalidDay)?
+                .date,
+            None,
+        )
     }
 
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>> {

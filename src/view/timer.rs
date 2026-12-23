@@ -1,4 +1,3 @@
-use crate::core::calendar::next_day_start;
 use crate::state::State;
 use crate::view::navigation::Page;
 use crate::viewmodel::today::ClockReading;
@@ -13,9 +12,13 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
 }
 
 fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
-    let date = now.wall.date_naive();
-    let date_changed = s.today.update_date(date);
-    if date_changed && let Some(next) = next_day_start(date) {
+    let settings = s.settings();
+    let Some(day) = settings.day(now.wall.to_utc()) else {
+        return false;
+    };
+    let date_changed = s.today.update_day(day);
+    if date_changed {
+        let next = day.end;
         tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
     }
     let refresh_today = date_changed && s.navigation.page == Page::Today;
@@ -37,7 +40,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         return true;
     }
     if s.navigation.page == Page::Today {
-        if date_changed || date != last.date_naive() || !s.today.is_timer_running() {
+        if date_changed || last.to_utc() < day.start || !s.today.is_timer_running() {
             s.refresh_at(now.wall);
         } else {
             s.today.tick_entries();

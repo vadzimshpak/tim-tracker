@@ -7,7 +7,9 @@ use rune::{El, col};
 use rune_kit::Kit;
 
 pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
-    let now = vm.last_tick().unwrap_or_else(chrono::Local::now);
+    let date = vm
+        .display_date
+        .unwrap_or_else(|| chrono::Utc::now().date_naive());
     let (timeline, list) = match &vm.entries {
         LoadState::Ready(entries) => (
             Timeline::render(&vm.timeline, &entries.items),
@@ -23,7 +25,7 @@ pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
         .h_full()
         .px(24.0)
         .padding(8.)
-        .child(Header::render(now.date_naive(), vm.elapsed(), k))
+        .child(Header::render(date, vm.elapsed(), k))
         .child(Spacer::render(12.0))
         .child(timeline)
         .child(Spacer::render(12.0))

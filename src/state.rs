@@ -43,6 +43,10 @@ impl State {
         state
     }
 
+    pub(crate) fn settings(&self) -> crate::model::Settings {
+        self.storage.settings()
+    }
+
     pub(crate) fn refresh(&mut self) {
         let now = self.today.last_tick().unwrap_or_else(chrono::Local::now);
         self.refresh_at(now);

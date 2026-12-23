@@ -19,8 +19,8 @@ pub(super) fn work_times(
         WorkTimeScope::Unassigned => ("e.task_id IS NULL", None),
     };
     let sql = format!(
-        "SELECT e.*,w.title AS workspace,p.title AS project,t.title AS task
-        FROM periods e
+        "SELECT e.*,d.timezone,w.title AS workspace,p.title AS project,t.title AS task
+        FROM periods e JOIN workdays d ON d.day=e.day
         LEFT JOIN tasks t ON e.task_id=t.id
         LEFT JOIN projects p ON t.project_id=p.id
         LEFT JOIN workspaces w ON p.workspace_id=w.id
@@ -42,7 +42,11 @@ pub(super) fn work_times(
         } else {
             None
         };
-        records.push(WorkTimeRecord { period, path });
+        records.push(WorkTimeRecord {
+            period,
+            path,
+            zone: periods::zone(row)?,
+        });
     }
     Ok(records)
 }
@@ -62,10 +66,10 @@ fn filtered_periods_provide_exact_earnings_for_daily_totals() {
         id: t,
         hourly_rate: Money::from_cents(2000, Currency::Eur),
     };
-    let id = periods::start(db, Some(task), at).unwrap();
+    let id = periods::start(db, store.settings, Some(task), at).unwrap();
     let end = at + Duration::seconds(32);
-    periods::update(db, id, end.date_naive(), Some(end)).unwrap();
-    periods::start(db, None, end).unwrap();
+    periods::update(db, store.settings, id, end.date_naive(), Some(end)).unwrap();
+    periods::start(db, store.settings, None, end).unwrap();
     let rows = work_times(
         db,
         WorkTimeFilter {

@@ -8,6 +8,7 @@ use crate::model::{
 use chrono::{DateTime, Local, NaiveDate};
 
 pub struct WorkTimeRecord {
+    pub zone: chrono_tz::Tz,
     pub period: WorkTime,
     pub path: Option<[String; 3]>,
 }
@@ -171,6 +172,11 @@ pub trait Storage {
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>>;
 
     fn today(&self) -> StorageResult<Option<WorkDay>> {
-        self.day(Local::now().date_naive())
+        self.day(
+            self.settings()
+                .day(chrono::Utc::now())
+                .ok_or(StorageError::InvalidDay)?
+                .date,
+        )
     }
 }

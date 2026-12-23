@@ -96,7 +96,16 @@ impl Storage for SqliteStorage {
     fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
         let tx = self.db.transaction()?;
         if let Some(period) = periods::active(&tx)?.filter(|p| p.task_id() == Some(id)) {
-            periods::update(&tx, period.id, at.date_naive(), Some(at))?;
+            periods::update(
+                &tx,
+                self.settings,
+                period.id,
+                self.settings
+                    .day(at.to_utc())
+                    .ok_or(StorageError::InvalidDay)?
+                    .date,
+                Some(at),
+            )?;
         }
         if tx.execute("UPDATE tasks SET completed=1 WHERE id=?", [id.0])? == 0 {
             return Err(StorageError::MissingTask(id));
@@ -124,14 +133,23 @@ impl Storage for SqliteStorage {
     ) -> StorageResult<WorkTimeId> {
         let tx = self.db.unchecked_transaction()?;
         let snapshot = task.map(|id| self.snapshot(id)).transpose()?;
-        let id = periods::start(&tx, snapshot, at)?;
+        let id = periods::start(&tx, self.settings, snapshot, at)?;
         tx.commit()?;
         Ok(id)
     }
 
     fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()> {
         let tx = self.db.transaction()?;
-        periods::update(&tx, id, at.date_naive(), Some(at))?;
+        periods::update(
+            &tx,
+            self.settings,
+            id,
+            self.settings
+                .day(at.to_utc())
+                .ok_or(StorageError::InvalidDay)?
+                .date,
+            Some(at),
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -143,7 +161,11 @@ impl Storage for SqliteStorage {
     ) -> StorageResult<WorkTimeId> {
         let tx = self.db.transaction()?;
         let stamp = periods::stamp(at.to_utc());
-        let date = at.date_naive();
+        let date = self
+            .settings
+            .day(at.to_utc())
+            .ok_or(StorageError::InvalidDay)?
+            .date;
         let updated = tx
             .prepare_cached(
                 "UPDATE periods SET confirmed=?1
@@ -153,7 +175,7 @@ impl Storage for SqliteStorage {
         let next = if updated == 1 {
             id
         } else {
-            let next = periods::update(&tx, id, date, None)?;
+            let next = periods::update(&tx, self.settings, id, date, None)?;
             if next == id {
                 return Err(StorageError::InvalidDay);
             }
