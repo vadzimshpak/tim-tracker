@@ -1,7 +1,7 @@
 use super::components::{
     add_button, breadcrumbs, project_card, rate_dialog, task_row, workspace_card,
 };
-use crate::model::workspace::{Task, WorkspaceParams};
+use crate::model::{Task, WorkspaceParams};
 use crate::state::State;
 use crate::viewmodel::projects::{ProjectData, ProjectLevel};
 use rune::{El, ScrollSpec, TextStyle, col, el, text};

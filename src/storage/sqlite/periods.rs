@@ -1,8 +1,7 @@
 use super::catalog::rate;
 use crate::core::calendar::next_day_start;
 use crate::core::storage::{StorageError, StorageResult};
-use crate::model::workspace::TaskId;
-use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
+use crate::model::{TaskId, TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -146,7 +145,7 @@ pub(super) fn update(
 // Use only the persisted tick. The clock and even the local time zone may
 // have changed since the process exited.
 pub(super) fn recover(db: &mut Connection) -> StorageResult<bool> {
-    use crate::model::worktime::WorkTimeError;
+    use crate::model::WorkTimeError;
     let tx = db.transaction()?;
     let Some(mut period) = active(&tx)? else {
         return Ok(false);

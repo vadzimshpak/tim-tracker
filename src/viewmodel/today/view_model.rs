@@ -1,8 +1,7 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
-use crate::model::workspace::TaskId;
-use crate::model::worktime::WorkTimeId;
+use crate::model::{TaskId, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
 use std::time::Instant;
 
@@ -175,8 +174,9 @@ impl TodayViewModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::money::{Currency, Money};
-    use crate::model::workspace::{ItemId, ParamOverride, ProjectId, WorkspaceId, WorkspaceParams};
+    use crate::model::{
+        Currency, ItemId, Money, ParamOverride, ProjectId, WorkspaceId, WorkspaceParams,
+    };
     use crate::storage::memory::MemoryStorage;
     use crate::viewmodel::projects::ProjectLevel;
     use chrono::{Duration, TimeZone};
@@ -494,7 +494,7 @@ mod tests {
         assert!(matches!(
             vm.follow_clock(&mut storage, clock(later)),
             Err(TimerError::Storage(StorageError::Day(
-                crate::model::worktime::WorkDayError::OverlappingPeriod
+                crate::model::WorkDayError::OverlappingPeriod
             )))
         ));
         assert_eq!(vm.last_tick(), Some(start));

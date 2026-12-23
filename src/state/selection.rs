@@ -1,5 +1,5 @@
 use crate::core::storage::{Storage, StorageResult};
-use crate::model::workspace::{TaskId, WorkspaceParams};
+use crate::model::{TaskId, WorkspaceParams};
 
 #[derive(Default)]
 pub(crate) struct SelectionState {

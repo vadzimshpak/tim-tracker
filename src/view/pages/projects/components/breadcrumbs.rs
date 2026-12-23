@@ -45,7 +45,7 @@ pub fn render(level: ProjectLevel, data: &ProjectData, k: &Kit) -> Option<El> {
     })
 }
 
-fn archive_button(id: crate::model::workspace::ProjectId, open: bool, k: &Kit) -> El {
+fn archive_button(id: crate::model::ProjectId, open: bool, k: &Kit) -> El {
     let (label, target, color) = if open {
         (
             "Show active tasks",

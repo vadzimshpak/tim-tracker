@@ -1,4 +1,4 @@
-use crate::model::workspace::WorkspaceParams;
+use crate::model::WorkspaceParams;
 use crate::view::components::hourly_rate;
 use rune::{El, row, text};
 use rune_kit::Kit;

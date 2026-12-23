@@ -210,7 +210,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
             let duration = Duration::seconds(*seconds);
             TimelineEntries::render(
                 &[TimelineEntry {
-                    id: crate::model::worktime::WorkTimeId(1),
+                    id: crate::model::WorkTimeId(1),
                     parents: Some(
                         [
                             "Workspace with a very long name",
@@ -224,7 +224,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
                     running: true,
                     duration,
                     hourly_rate: Default::default(),
-                    earnings: crate::model::money::Money::ZERO_USD,
+                    earnings: crate::model::Money::ZERO_USD,
                 }],
                 &{
                     let mut summary = crate::core::statistics::WorkSummary::default();

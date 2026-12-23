@@ -1,7 +1,6 @@
 use crate::core::statistics::WorkSummary;
 use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
-use crate::model::money::Money;
-use crate::model::worktime::{WorkTime, WorkTimeId};
+use crate::model::{Money, WorkTime, WorkTimeId};
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]

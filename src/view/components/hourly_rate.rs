@@ -1,4 +1,4 @@
-use crate::model::money::Money;
+use crate::model::Money;
 use rune::{Color, El, text};
 use rune_kit::Kit;
 
@@ -16,7 +16,7 @@ pub fn render(value: String, k: &Kit) -> El {
 
 #[test]
 fn formats_fractional_hourly_rates() {
-    use crate::model::money::Currency;
+    use crate::model::Currency;
     assert_eq!(
         label(Money::parse_rate("42.5", Currency::Eur).unwrap()),
         "€ 42.5/h"

@@ -1,7 +1,6 @@
 use crate::core::storage::{StorageError, StorageResult};
-use crate::model::money::Currency;
-use crate::model::workspace::{
-    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
+use crate::model::{
+    Currency, ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
 use crate::storage::title::validated_title;

@@ -3,11 +3,10 @@ use crate::core::calendar::next_day_start;
 use crate::core::storage::{
     Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
 };
-use crate::model::workspace::{
-    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
-    WorkspaceParams,
+use crate::model::{
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, WorkDay, WorkDayError, WorkTime,
+    WorkTimeId, Workspace, WorkspaceId, WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::NaiveDate;
 use chrono::{DateTime, Local};
 use std::collections::{BTreeMap, HashMap};
@@ -332,8 +331,7 @@ impl Storage for MemoryStorage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::money::Currency;
-    use crate::model::workspace::{ParamOverride, WorkspaceParams};
+    use crate::model::{Currency, ParamOverride, WorkspaceParams};
     use crate::viewmodel::today::TimelineEntriesViewModel;
     use chrono::Local;
 

@@ -1,9 +1,7 @@
 use crate::core::storage::{Storage, StorageError, WorkTimeFilter, WorkTimeScope};
-use crate::model::money::Currency;
-use crate::model::workspace::{
-    ItemId, ParamOverride, ProjectId, TaskId, WorkspaceId, WorkspaceParams,
+use crate::model::{
+    Currency, ItemId, ParamOverride, ProjectId, TaskId, WorkDayError, WorkspaceId, WorkspaceParams,
 };
-use crate::model::worktime::WorkDayError;
 use chrono::{DateTime, Duration, Local, TimeZone};
 
 fn noon() -> DateTime<Local> {

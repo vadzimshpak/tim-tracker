@@ -1,5 +1,5 @@
 use super::{rate_button, rename};
-use crate::model::workspace::{ItemId, Task, TaskId, WorkspaceParams};
+use crate::model::{ItemId, Task, TaskId, WorkspaceParams};
 use crate::state::State;
 use crate::viewmodel::today::ClockReading;
 use rune::{Cursor, El, Tx, icon, row, text};

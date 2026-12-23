@@ -1,6 +1,6 @@
 use super::{State, rate::RateDraft};
 use crate::core::storage::StorageError;
-use crate::model::workspace::ItemId;
+use crate::model::ItemId;
 use crate::viewmodel::projects::ProjectLevel;
 
 impl State {

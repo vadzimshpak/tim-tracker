@@ -50,8 +50,7 @@ pub(super) fn work_times(
 #[test]
 fn filtered_periods_provide_exact_earnings_for_daily_totals() {
     use super::catalog;
-    use crate::model::money::{Currency, Money};
-    use crate::model::worktime::TaskSnapshot;
+    use crate::model::{Currency, Money, TaskSnapshot};
     use chrono::{Duration, Local};
     let store = super::SqliteStorage::open(":memory:").unwrap();
     let db = &store.db;

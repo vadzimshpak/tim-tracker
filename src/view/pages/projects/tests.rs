@@ -1,4 +1,4 @@
-use crate::model::workspace::{ProjectId, WorkspaceId};
+use crate::model::{ProjectId, WorkspaceId};
 use crate::state::State;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
@@ -88,7 +88,7 @@ fn key(rt: &mut Runtime<State>, key: rune::Key, time: f64) {
 
 #[test]
 fn pencil_edits_names_in_place_without_opening_cards() {
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     use rune::Key;
     let mut rt = projects_page();
     for (index, (kind, title)) in [
@@ -178,7 +178,7 @@ fn leaving_projects_discards_an_unconfirmed_edit() {
 
 #[test]
 fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     let mut rt = projects_page();
     let mut time = 0.1;
     let mut click = |rt: &mut Runtime<State>, key: &str| {
@@ -242,7 +242,7 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
 
 #[test]
 fn task_selection_updates_the_path_and_only_affects_the_next_start() {
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     let mut rt = projects_page();
     let mut time = 0.1;
     let mut click = |rt: &mut Runtime<State>, key: &str| {
@@ -302,8 +302,7 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
 
 #[test]
 fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
-    use crate::model::money::Currency;
-    use crate::model::workspace::{TaskId, WorkspaceParams};
+    use crate::model::{Currency, TaskId, WorkspaceParams};
     let mut rt = projects_page();
     let mut t = 0.1;
     let mut click = |rt: &mut Runtime<State>, key: &str| {
@@ -382,8 +381,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
 
 #[test]
 fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
-    use crate::model::money::Currency;
-    use crate::model::workspace::WorkspaceParams;
+    use crate::model::{Currency, WorkspaceParams};
     let mut rt = projects_page();
     rt.click("add-workspace");
     rt.frame(1.);
@@ -417,7 +415,7 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
 
 #[test]
 fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     let mut rt = projects_page();
     let mut t = 0.1;
     let mut click = |rt: &mut Runtime<State>, key: &str| {
@@ -478,7 +476,7 @@ fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
 
 #[test]
 fn completing_a_different_selection_preserves_the_running_timer() {
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     let mut rt = projects_page();
     for (i, key) in [
         "add-workspace",

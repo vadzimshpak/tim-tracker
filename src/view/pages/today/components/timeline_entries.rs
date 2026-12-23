@@ -1,5 +1,5 @@
 use crate::core::statistics::WorkSummary;
-use crate::model::money::Money;
+use crate::model::Money;
 use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;

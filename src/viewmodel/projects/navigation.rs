@@ -1,5 +1,5 @@
 use crate::core::storage::{Storage, StorageError, StorageResult};
-use crate::model::workspace::{Project, ProjectId, Task, Workspace, WorkspaceId};
+use crate::model::{Project, ProjectId, Task, Workspace, WorkspaceId};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectLevel {
@@ -109,7 +109,7 @@ fn next_title<'a>(prefix: &str, titles: impl Iterator<Item = &'a str>) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::workspace::TaskId;
+    use crate::model::TaskId;
     use crate::storage::memory::MemoryStorage;
     use crate::viewmodel::today::TodayViewModel;
 

@@ -1,5 +1,4 @@
-use crate::model::money::Money;
-use crate::model::worktime::WorkTime;
+use crate::model::{Money, WorkTime};
 use chrono::{DateTime, Duration, Utc};
 
 #[derive(Default, Clone)]
@@ -28,9 +27,7 @@ impl WorkSummary {
 
 #[test]
 fn summary_groups_rounded_earnings_and_counts_unassigned_time() {
-    use crate::model::money::Currency;
-    use crate::model::workspace::TaskId;
-    use crate::model::worktime::{TaskSnapshot, WorkTimeId};
+    use crate::model::{Currency, TaskId, TaskSnapshot, WorkTimeId};
     let mut summary = WorkSummary::default();
     let now = Utc::now();
     for (i, currency) in [

@@ -1,6 +1,6 @@
 use super::rename;
 use super::{card, rate_button};
-use crate::model::workspace::{ItemId, Project, WorkspaceParams};
+use crate::model::{ItemId, Project, WorkspaceParams};
 use crate::state::State;
 use crate::viewmodel::projects::ProjectLevel;
 use rune::{Color, El};

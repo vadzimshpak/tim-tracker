@@ -1,4 +1,4 @@
-use crate::model::workspace::{ProjectId, TaskId, WorkspaceId};
+use crate::model::{ProjectId, TaskId, WorkspaceId};
 use chrono::NaiveDate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

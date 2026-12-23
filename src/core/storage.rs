@@ -1,11 +1,10 @@
 mod filter;
 pub use filter::{WorkTimeFilter, WorkTimeScope};
 
-use crate::model::workspace::{
-    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
-    WorkspaceParams,
+use crate::model::{
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, TaskSnapshot, WorkDay, WorkDayError,
+    WorkTime, WorkTimeId, Workspace, WorkspaceId, WorkspaceParams,
 };
-use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
 
 pub struct WorkTimeRecord {

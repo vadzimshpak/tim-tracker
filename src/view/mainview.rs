@@ -1,5 +1,5 @@
 #[cfg(test)]
-use crate::model::workspace::TaskId;
+use crate::model::TaskId;
 use crate::state::State;
 use crate::view::layout::{content, sidebar, workspace_path};
 use rune::{Cx, El, row};
@@ -94,7 +94,7 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
     }
 
     rt.update(|s, tx| {
-        use crate::model::workspace::{ItemId, ProjectId, WorkspaceId};
+        use crate::model::{ItemId, ProjectId, WorkspaceId};
         use crate::viewmodel::projects::ProjectLevel;
         let storage = s.test_storage_mut();
         ProjectLevel::Workspaces.add(storage).unwrap();

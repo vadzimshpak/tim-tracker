@@ -1,10 +1,9 @@
 use super::{SqliteStorage, catalog, periods, query};
 use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord};
-use crate::model::workspace::{
-    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
-    WorkspaceParams,
+use crate::model::{
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, WorkDay, WorkTime, WorkTimeId,
+    Workspace, WorkspaceId, WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
 use rusqlite::OptionalExtension;
 

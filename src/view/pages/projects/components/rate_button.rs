@@ -1,4 +1,4 @@
-use crate::model::workspace::{ItemId, WorkspaceParams};
+use crate::model::{ItemId, WorkspaceParams};
 use crate::state::State;
 use crate::view::components::hourly_rate;
 use rune::{Cursor, El, Tx, row};

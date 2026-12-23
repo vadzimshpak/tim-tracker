@@ -1,4 +1,4 @@
-use crate::model::workspace::ItemId;
+use crate::model::ItemId;
 use crate::state::{RenameDraft, State};
 use rune::{El, Icon, Key, Mods, TextEdit, TextStyle, Tx, icon, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};

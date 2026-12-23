@@ -1,5 +1,5 @@
 use super::{Notice, State};
-use crate::model::workspace::TaskId;
+use crate::model::TaskId;
 use crate::viewmodel::today::{ClockReading, TimerError};
 
 impl State {

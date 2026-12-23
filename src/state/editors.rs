@@ -1,5 +1,5 @@
 use super::rate::RateDraft;
-use crate::model::workspace::ItemId;
+use crate::model::ItemId;
 use rune::TextEdit;
 
 #[derive(Default)]

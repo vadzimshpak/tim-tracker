@@ -1,6 +1,5 @@
 use crate::core::storage::{Storage, StorageResult};
-use crate::model::money::Currency;
-use crate::model::workspace::{ItemId, WorkspaceParams};
+use crate::model::{Currency, ItemId, WorkspaceParams};
 use crate::viewmodel::projects::RateSettings;
 use rune::TextEdit;
 

@@ -1,5 +1,4 @@
-use crate::model::money::Currency;
-use crate::model::workspace::ItemId;
+use crate::model::{Currency, ItemId};
 use crate::state::{
     State,
     rate::{Menu, RateDraft},

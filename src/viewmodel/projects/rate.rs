@@ -1,6 +1,5 @@
 use crate::core::storage::{Storage, StorageError, StorageResult};
-use crate::model::money::Currency;
-use crate::model::workspace::{ItemId, ParamOverride, WorkspaceParams};
+use crate::model::{Currency, ItemId, ParamOverride, WorkspaceParams};
 
 pub struct RateSettings {
     pub current: WorkspaceParams,
