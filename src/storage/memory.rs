@@ -291,14 +291,12 @@ impl Storage for MemoryStorage {
         if self.fail_entries_once.replace(false) {
             return Err(StorageError::Database("Read failed".into()));
         }
-        if filter.from > filter.to {
-            return Err(StorageError::InvalidDateRange);
-        }
+        filter.validate()?;
         let mut rows = Vec::new();
-        for (zone, period) in self
+        for (span, period) in self
             .days
             .range(filter.from..=filter.to)
-            .flat_map(|(_, day)| day.work_times().iter().map(|p| (day.span.zone, p)))
+            .flat_map(|(_, day)| day.work_times().iter().map(|p| (day.span, p)))
         {
             let task = period.task_id().and_then(|id| self.tasks.get(&id));
             let project = task.and_then(|t| self.projects.get(&t.project_id));
@@ -318,13 +316,44 @@ impl Storage for MemoryStorage {
                     _ => None,
                 };
                 rows.push(WorkTimeRecord {
-                    zone,
+                    day: span.date,
+                    zone: span.zone,
                     period: period.clone(),
                     path,
                 });
             }
         }
         Ok(rows)
+    }
+
+    fn completed_tasks_by_day(
+        &self,
+        filter: WorkTimeFilter,
+    ) -> StorageResult<BTreeMap<NaiveDate, u32>> {
+        filter.validate()?;
+        let mut counts = BTreeMap::new();
+        for task in self.tasks.values() {
+            let TaskStatus::Completed { day, .. } = task.status else {
+                continue;
+            };
+            if !(filter.from..=filter.to).contains(&day) {
+                continue;
+            }
+            let matches = match filter.scope {
+                WorkTimeScope::All => true,
+                WorkTimeScope::Workspace(id) => self
+                    .projects
+                    .get(&task.project_id)
+                    .is_some_and(|p| p.workspace_id == id),
+                WorkTimeScope::Project(id) => task.project_id == id,
+                WorkTimeScope::Task(id) => task.id == id,
+                WorkTimeScope::Unassigned => false,
+            };
+            if matches {
+                *counts.entry(day).or_default() += 1;
+            }
+        }
+        Ok(counts)
     }
 
     fn active_work_time(&self) -> StorageResult<Option<WorkTime>> {

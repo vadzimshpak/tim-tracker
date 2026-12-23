@@ -109,6 +109,14 @@ fn task_upgrade_preserves_undated_archive_and_active_tasks() {
     };
     assert_eq!(status(1), TaskStatus::Active);
     assert_eq!(status(2), TaskStatus::LegacyCompleted);
+    let filter = crate::core::storage::WorkTimeFilter::day(
+        chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+    );
+    assert!(
+        super::query::completed_tasks_by_day(&db, filter)
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         db.execute("UPDATE tasks SET completed_day='2026-01-01' WHERE id=2", [])
             .is_err()

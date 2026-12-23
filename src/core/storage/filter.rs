@@ -26,6 +26,13 @@ pub struct WorkTimeFilter {
 }
 
 impl WorkTimeFilter {
+    pub(crate) fn validate(self) -> super::StorageResult<()> {
+        if self.from > self.to {
+            return Err(super::StorageError::InvalidDateRange);
+        }
+        Ok(())
+    }
+
     pub fn day(date: NaiveDate) -> Self {
         Self {
             from: date,

@@ -2,15 +2,61 @@ use super::periods;
 use crate::core::storage::{
     StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
 };
+use chrono::NaiveDate;
 use rusqlite::{Connection, params};
+use std::collections::BTreeMap;
+
+fn working_day(value: String) -> StorageResult<NaiveDate> {
+    value.parse().map_err(|_| StorageError::InvalidDay)
+}
+
+pub(super) fn completed_tasks_by_day(
+    db: &Connection,
+    filter: WorkTimeFilter,
+) -> StorageResult<BTreeMap<NaiveDate, u32>> {
+    filter.validate()?;
+    let (condition, id) = match filter.scope {
+        WorkTimeScope::All => ("1", None),
+        WorkTimeScope::Workspace(id) => (
+            "project_id IN (SELECT id FROM projects WHERE workspace_id=?3)",
+            Some(id.0),
+        ),
+        WorkTimeScope::Project(id) => ("project_id=?3", Some(id.0)),
+        WorkTimeScope::Task(id) => ("id=?3", Some(id.0)),
+        WorkTimeScope::Unassigned => return Ok(BTreeMap::new()),
+    };
+    let sql = format!(
+        "SELECT completed_day, COUNT(*) FROM tasks
+        WHERE completed_day BETWEEN ?1 AND ?2 AND {condition}
+        GROUP BY completed_day"
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let mut rows = query_range(&mut statement, filter, id)?;
+    let mut counts = BTreeMap::new();
+    while let Some(row) = rows.next()? {
+        counts.insert(working_day(row.get(0)?)?, row.get(1)?);
+    }
+    Ok(counts)
+}
+
+fn query_range<'s>(
+    statement: &'s mut rusqlite::Statement<'_>,
+    filter: WorkTimeFilter,
+    id: Option<i64>,
+) -> rusqlite::Result<rusqlite::Rows<'s>> {
+    let from = filter.from.to_string();
+    let to = filter.to.to_string();
+    match id {
+        Some(id) => statement.query(params![from, to, id]),
+        None => statement.query([from, to]),
+    }
+}
 
 pub(super) fn work_times(
     db: &Connection,
     filter: WorkTimeFilter,
 ) -> StorageResult<Vec<WorkTimeRecord>> {
-    if filter.from > filter.to {
-        return Err(StorageError::InvalidDateRange);
-    }
+    filter.validate()?;
     let (condition, id) = match filter.scope {
         WorkTimeScope::All => ("1", None),
         WorkTimeScope::Workspace(id) => ("w.id=?3", Some(id.0)),
@@ -28,12 +74,7 @@ pub(super) fn work_times(
         ORDER BY e.day,e.started"
     );
     let mut statement = db.prepare_cached(&sql)?;
-    let from = filter.from.to_string();
-    let to = filter.to.to_string();
-    let mut rows = match id {
-        Some(id) => statement.query(params![from, to, id])?,
-        None => statement.query([from, to])?,
-    };
+    let mut rows = query_range(&mut statement, filter, id)?;
     let mut records = Vec::new();
     while let Some(row) = rows.next()? {
         let period = periods::decode(row)?;
@@ -43,6 +84,7 @@ pub(super) fn work_times(
             None
         };
         records.push(WorkTimeRecord {
+            day: working_day(row.get("day")?)?,
             period,
             path,
             zone: periods::zone(row)?,

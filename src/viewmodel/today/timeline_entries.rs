@@ -35,18 +35,21 @@ impl TimelineEntriesViewModel {
     }
 
     pub fn load(storage: &dyn Storage, now: DateTime<Local>) -> StorageResult<Self> {
-        let rows = storage.work_times(WorkTimeFilter::day(
-            storage
-                .settings()
-                .day(now.to_utc())
-                .ok_or(StorageError::InvalidDay)?
-                .date,
-        ))?;
+        let today = storage
+            .settings()
+            .day(now.to_utc())
+            .ok_or(StorageError::InvalidDay)?
+            .date;
+        let rows = storage.work_times(WorkTimeFilter::day(today))?;
         let mut active = None;
         let mut finished = WorkSummary::default();
         let items = rows
             .into_iter()
-            .map(|WorkTimeRecord { period, path, zone }| {
+            .map(|row| {
+                debug_assert_eq!(row.day, today);
+                let WorkTimeRecord {
+                    period, path, zone, ..
+                } = row;
                 let (parents, title) = match period.task_id() {
                     Some(_) => match path {
                         Some([workspace, project, task]) => (Some([workspace, project]), task),

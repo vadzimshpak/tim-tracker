@@ -119,12 +119,70 @@ fn task_completion_keeps_the_first_instant_and_working_day(storage: &mut dyn Sto
     storage
         .complete_task(id, (at + Duration::days(1)).with_timezone(&Local))
         .unwrap();
+    let day = chrono::NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
+    let counts = storage
+        .completed_tasks_by_day(WorkTimeFilter::day(day))
+        .unwrap();
+    assert_eq!(counts.get(&day), Some(&1));
     assert_eq!(
         storage.task(id).unwrap().unwrap().status,
-        crate::model::TaskStatus::Completed {
-            at,
-            day: chrono::NaiveDate::from_ymd_opt(2025, 12, 31).unwrap()
-        }
+        crate::model::TaskStatus::Completed { at, day }
+    );
+}
+
+fn completion_counts_use_task_dates_and_scope_without_requiring_periods(storage: &mut dyn Storage) {
+    use std::collections::BTreeMap;
+    let (workspace, project) = setup(storage);
+    let sibling = storage.create_project(workspace, "Sibling").unwrap();
+    let other = storage.create_workspace("Other").unwrap();
+    let outside = storage.create_project(other, "Outside").unwrap();
+    let start = noon();
+    let from = start.date_naive();
+    let to = from + Duration::days(2);
+    let first = storage.create_task(project, "First").unwrap();
+    storage.complete_task(first, start).unwrap();
+    storage.create_task(project, "Still active").unwrap();
+    for (parent, offset) in [
+        (project, -1),
+        (sibling, 0),
+        (outside, 0),
+        (project, 2),
+        (project, 3),
+    ] {
+        let task = storage.create_task(parent, "Done").unwrap();
+        storage
+            .complete_task(task, start + Duration::days(offset))
+            .unwrap();
+    }
+    let counts = |scope| {
+        storage
+            .completed_tasks_by_day(WorkTimeFilter { from, to, scope })
+            .unwrap()
+    };
+    assert_eq!(
+        counts(WorkTimeScope::All),
+        BTreeMap::from([(from, 3), (to, 1)])
+    );
+    assert_eq!(
+        counts(WorkTimeScope::Workspace(workspace)),
+        BTreeMap::from([(from, 2), (to, 1)])
+    );
+    assert_eq!(
+        counts(WorkTimeScope::Project(project)),
+        BTreeMap::from([(from, 1), (to, 1)])
+    );
+    assert_eq!(
+        counts(WorkTimeScope::Task(first)),
+        BTreeMap::from([(from, 1)])
+    );
+    assert!(counts(WorkTimeScope::Unassigned).is_empty());
+    assert_eq!(
+        storage.completed_tasks_by_day(WorkTimeFilter {
+            from: to,
+            to: from,
+            scope: WorkTimeScope::All
+        }),
+        Err(StorageError::InvalidDateRange)
     );
 }
 
@@ -206,6 +264,7 @@ fn rollover_keeps_historical_rate_and_resolves_current_path(storage: &mut dyn St
         })
         .unwrap();
     assert_eq!(rows.len(), 2);
+    assert_eq!([rows[0].day, rows[1].day], [from, to]);
     assert_eq!(rows[0].period.id, id);
     assert_eq!(rows[1].period.id, next);
     assert_eq!(rows[0].period.ended_at(), Some(rows[1].period.started_at()));
@@ -270,6 +329,19 @@ fn schedule_timezone_after_work_and_split_a_running_period_at_old_midnight(
     assert_eq!(previous.span, old);
     assert_eq!(previous.work_times()[1].duration(), Duration::seconds(30));
     let shifted = storage.day(old.date.succ_opt().unwrap()).unwrap().unwrap();
+    let records = storage
+        .work_times(WorkTimeFilter::day(shifted.date()))
+        .unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].day, shifted.date());
+    assert_ne!(
+        records[0].day,
+        records[0]
+            .period
+            .started_at()
+            .with_timezone(&New_York)
+            .date_naive()
+    );
     assert_eq!(shifted.span.start, old.end);
     assert_eq!(shifted.span.zone, New_York);
     assert_eq!(shifted.work_times()[0].duration(), Duration::seconds(20));
@@ -284,6 +356,7 @@ macro_rules! storage_contract {
             only_one_active_period_and_failed_completion_preserves_both_records,
             completing_a_task_keeps_its_history_and_project_link,
             task_completion_keeps_the_first_instant_and_working_day,
+            completion_counts_use_task_dates_and_scope_without_requiring_periods,
             periods_filter_by_date_and_scope_including_archived_tasks,
             rollover_keeps_historical_rate_and_resolves_current_path,
             short_unassigned_period_is_discarded_without_creating_projects,

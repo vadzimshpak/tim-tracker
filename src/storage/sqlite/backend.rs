@@ -133,6 +133,13 @@ impl Storage for SqliteStorage {
         query::work_times(&self.db, filter)
     }
 
+    fn completed_tasks_by_day(
+        &self,
+        filter: WorkTimeFilter,
+    ) -> StorageResult<std::collections::BTreeMap<NaiveDate, u32>> {
+        query::completed_tasks_by_day(&self.db, filter)
+    }
+
     fn active_work_time(&self) -> StorageResult<Option<WorkTime>> {
         periods::active(&self.db)
     }

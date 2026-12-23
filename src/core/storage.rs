@@ -8,6 +8,8 @@ use crate::model::{
 use chrono::{DateTime, Local, NaiveDate};
 
 pub struct WorkTimeRecord {
+    /// Persisted working day, including days that span a time zone change.
+    pub day: NaiveDate,
     pub zone: chrono_tz::Tz,
     pub period: WorkTime,
     pub path: Option<[String; 3]>,
@@ -188,6 +190,12 @@ pub trait Storage {
 
     /// Includes archived tasks. Return rows in day and start-time order.
     fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>>;
+
+    /// Counts by recorded working day, inclusive. Omits zero counts and undated archives.
+    fn completed_tasks_by_day(
+        &self,
+        filter: WorkTimeFilter,
+    ) -> StorageResult<std::collections::BTreeMap<NaiveDate, u32>>;
     fn active_work_time(&self) -> StorageResult<Option<WorkTime>>;
     /// There can be only one open period across all dates, including unassigned work.
     fn start_work_time(
