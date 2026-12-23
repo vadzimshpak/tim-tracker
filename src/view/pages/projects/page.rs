@@ -3,6 +3,8 @@ use super::components::{
 };
 use crate::model::{Task, WorkspaceParams};
 use crate::state::State;
+use crate::view::components::error_state;
+use crate::viewmodel::LoadState;
 use crate::viewmodel::projects::{ProjectData, ProjectLevel};
 use rune::{El, ScrollSpec, TextStyle, col, el, text};
 use rune_kit::Kit;
@@ -12,7 +14,13 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         rate_dialog::render(draft, k, overlays);
     }
     let level = s.projects.level;
-    let (heading, items) = match &s.projects.data {
+    let data = match &s.projects.data {
+        LoadState::Ready(data) => data,
+        LoadState::Error(error) => {
+            return error_state::render("Could not load projects.", error, k);
+        }
+    };
+    let (heading, items) = match data {
         ProjectData::Workspaces(spaces) => (
             "Workspaces",
             grid(
@@ -61,7 +69,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         .px(24.)
         .py(16.)
         .gap(16.)
-        .children(breadcrumbs::render(level, &s.projects.data, k))
+        .children(breadcrumbs::render(level, data, k))
         .child(
             text(heading)
                 .key("projects-heading")

@@ -79,10 +79,13 @@ impl Header {
         let now = ClockReading::now();
         if let Err(error) = s.toggle_timer(now) {
             eprintln!("Timer toggle failed: {error:?}");
+            tx.instant();
             return;
         }
         if s.today.is_timer_running() {
-            TimelineEntries::scroll_to_latest(tx);
+            if matches!(s.today.entries, crate::viewmodel::LoadState::Ready(_)) {
+                TimelineEntries::scroll_to_latest(tx);
+            }
             timer::schedule_next_tick(tx, now.wall);
         } else {
             timer::cancel(tx);

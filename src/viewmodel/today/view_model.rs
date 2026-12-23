@@ -2,6 +2,7 @@ use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::{TaskId, WorkTimeId};
+use crate::viewmodel::LoadState;
 use chrono::{DateTime, Local, NaiveDate};
 use std::time::Instant;
 
@@ -53,12 +54,24 @@ struct Timer {
 #[derive(Default)]
 pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
-    pub entries: TimelineEntriesViewModel,
+    pub entries: LoadState<TimelineEntriesViewModel>,
     current_date: Option<NaiveDate>,
     timer: Option<Timer>,
 }
 
 impl TodayViewModel {
+    pub fn refresh_entries(&mut self, storage: &dyn Storage, now: DateTime<Local>) {
+        self.entries = TimelineEntriesViewModel::load(storage, now).into();
+    }
+
+    pub fn tick_entries(&mut self) {
+        if let Some(now) = self.last_tick()
+            && let LoadState::Ready(entries) = &mut self.entries
+        {
+            entries.tick(now);
+        }
+    }
+
     /// The first poll also needs to schedule the next local midnight.
     pub fn update_date(&mut self, date: NaiveDate) -> bool {
         self.current_date.replace(date) != Some(date)
@@ -290,9 +303,12 @@ mod tests {
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
         let clock = simulated_clock(start - Duration::days(1));
         let task = Some(TaskId(1));
-        assert_eq!(vm.entries.summary.duration, Duration::zero());
+        let LoadState::Ready(entries) = &vm.entries else {
+            panic!("expected empty entries")
+        };
+        assert_eq!(entries.summary.duration, Duration::zero());
         assert_eq!(
-            vm.entries.summary.earnings(),
+            entries.summary.earnings(),
             [Money::from_cents(0, Currency::Usd)]
         );
         for at in [start - Duration::days(1), start, start + Duration::hours(1)] {

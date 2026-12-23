@@ -39,8 +39,8 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     if s.navigation.page == Page::Today {
         if date_changed || date != last.date_naive() || !s.today.is_timer_running() {
             s.refresh_at(now.wall);
-        } else if let Some(tick) = s.today.last_tick() {
-            s.today.entries.tick(tick);
+        } else {
+            s.today.tick_entries();
         }
     }
     if s.today.is_timer_running()

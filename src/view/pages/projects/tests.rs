@@ -512,3 +512,24 @@ fn completing_a_different_selection_preserves_the_running_timer() {
     rt.frame(13.);
     assert!(!rt.state.today.is_timer_running());
 }
+
+#[test]
+fn retry_reopens_the_same_project_level_after_a_failed_load() {
+    let mut rt = projects_page();
+    let level = ProjectLevel::Projects(WorkspaceId(1));
+    rt.update(|s, tx| {
+        s.open_project_level(level);
+        tx.instant();
+    });
+    rt.frame(0.2);
+    assert!(rt.presented("retry-load").is_some());
+    assert!(rt.presented("add-workspace").is_none());
+    rt.update(|s, _| {
+        s.test_storage_mut().create_workspace("Restored").unwrap();
+    });
+    rt.click("retry-load");
+    rt.frame(0.3);
+    assert_eq!(rt.state.projects.level, level);
+    assert!(rt.presented("retry-load").is_none());
+    assert!(rt.presented("add-project").is_some());
+}

@@ -1,28 +1,24 @@
 use super::{ProjectData, ProjectLevel};
 use crate::core::storage::{Storage, StorageResult};
+use crate::viewmodel::LoadState;
 
 pub struct ProjectsViewModel {
     pub level: ProjectLevel,
-    pub data: ProjectData,
+    pub data: LoadState<ProjectData>,
 }
 
 impl Default for ProjectsViewModel {
     fn default() -> Self {
         Self {
             level: ProjectLevel::Workspaces,
-            data: ProjectData::Workspaces(Vec::new()),
+            data: LoadState::Ready(ProjectData::Workspaces(Vec::new())),
         }
     }
 }
 
 impl ProjectsViewModel {
-    pub fn clear_data(&mut self) {
-        self.data = ProjectData::Workspaces(Vec::new());
-    }
-
-    pub fn refresh(&mut self, storage: &dyn Storage) -> StorageResult<()> {
-        self.data = self.level.load(storage)?;
-        Ok(())
+    pub fn refresh(&mut self, storage: &dyn Storage) {
+        self.data = self.level.load(storage).into();
     }
 
     pub fn add(&self, storage: &mut dyn Storage) -> StorageResult<()> {

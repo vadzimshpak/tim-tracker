@@ -1,12 +1,23 @@
 use super::components::{header::Header, timeline::Timeline, timeline_entries::TimelineEntries};
+use crate::view::components::error_state;
 use crate::view::components::spacer::Spacer;
+use crate::viewmodel::LoadState;
 use crate::viewmodel::today::TodayViewModel;
 use rune::{El, col};
 use rune_kit::Kit;
 
 pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
     let now = vm.last_tick().unwrap_or_else(chrono::Local::now);
-    let entries = &vm.entries.items;
+    let (timeline, list) = match &vm.entries {
+        LoadState::Ready(entries) => (
+            Timeline::render(&vm.timeline, &entries.items),
+            TimelineEntries::render(&entries.items, &entries.summary),
+        ),
+        LoadState::Error(error) => (
+            Timeline::render(&vm.timeline, &[]),
+            error_state::render("Could not load work entries.", error, k),
+        ),
+    };
     col()
         .w_full()
         .h_full()
@@ -14,13 +25,7 @@ pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
         .padding(8.)
         .child(Header::render(now.date_naive(), vm.elapsed(), k))
         .child(Spacer::render(12.0))
-        .child(Timeline::render(&vm.timeline, entries))
+        .child(timeline)
         .child(Spacer::render(12.0))
-        .child(
-            col()
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .child(TimelineEntries::render(entries, &vm.entries.summary)),
-        )
+        .child(col().w_full().grow(1.).min_h(0.).child(list))
 }

@@ -265,3 +265,105 @@ fn long_period_labels_leave_room_for_centered_timers() {
     assert_eq!(rt.presented("period-range-1").unwrap().0, range);
     assert_eq!(rt.presented("period-duration-1").unwrap().0, duration);
 }
+
+fn start_with_storage(storage: crate::storage::memory::MemoryStorage) -> rune::Runtime<State> {
+    let mut state = State::with_storage(Box::new(storage));
+    state.navigation.page = Page::Today;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1000., 600.),
+        rune::Env::new(true, 1.),
+    );
+    rt.enable_key_warnings();
+    rt.frame(0.);
+    rt.frame(0.02);
+    rt.click("timeline-play");
+    rt.frame(0.1);
+    assert!(rt.state.today.is_timer_running());
+    rt
+}
+
+#[test]
+fn failed_entries_load_keeps_stop_and_keyboard_available() {
+    use crate::storage::memory::MemoryStorage;
+    use rune::{Key, KeyEvent, Mods};
+    for keyboard in [false, true] {
+        let mut rt = start_with_storage(MemoryStorage::failing_next_entries_load());
+        for key in [
+            "timer-elapsed",
+            "timeline-play",
+            "timeline-viewport",
+            "retry-load",
+        ] {
+            assert!(rt.presented(key).is_some(), "{key}");
+        }
+        assert!(rt.presented("total-today").is_none());
+        if keyboard {
+            rt.key(KeyEvent {
+                key: Key::Text(" ".into()),
+                mods: Mods::NONE,
+            });
+        } else {
+            rt.click("timeline-play");
+        }
+        rt.frame(0.2);
+        assert!(!rt.state.today.is_timer_running());
+        assert!(
+            rt.state
+                .test_storage()
+                .active_work_time()
+                .unwrap()
+                .is_none()
+        );
+        assert!(rt.presented("total-today").is_some());
+        assert!(rt.key_warnings().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn retry_reloads_entries_without_restarting_timer() {
+    let mut rt =
+        start_with_storage(crate::storage::memory::MemoryStorage::failing_next_entries_load());
+    let active = rt.state.test_storage().active_work_time().unwrap().unwrap();
+    rt.click("retry-load");
+    rt.frame(0.2);
+    assert!(rt.presented("retry-load").is_none());
+    assert!(rt.presented("period-1").is_some());
+    assert!(rt.state.today.is_timer_running());
+    assert_eq!(
+        rt.state
+            .test_storage()
+            .active_work_time()
+            .unwrap()
+            .unwrap()
+            .id,
+        active.id
+    );
+}
+
+#[test]
+fn failed_stop_keeps_timer_running_until_retry_succeeds() {
+    let mut rt = start_with_storage(crate::storage::memory::MemoryStorage::failing_next_stop());
+    rt.click("timeline-play");
+    rt.frame(0.2);
+    assert!(rt.state.today.is_timer_running());
+    assert!(
+        rt.state
+            .test_storage()
+            .active_work_time()
+            .unwrap()
+            .is_some()
+    );
+    assert!(rt.presented("app-toast").is_some());
+    rt.click("timeline-play");
+    rt.frame(0.3);
+    assert!(!rt.state.today.is_timer_running());
+    assert!(
+        rt.state
+            .test_storage()
+            .active_work_time()
+            .unwrap()
+            .is_none()
+    );
+}

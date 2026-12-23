@@ -16,7 +16,6 @@ pub(crate) use navigation::NavigationState;
 use selection::SelectionState;
 
 pub struct State {
-    pub(crate) data_unavailable: bool,
     pub(crate) selection: SelectionState,
     pub(crate) notice: Option<Notice>,
     pub(crate) editors: ProjectEditors,
@@ -50,32 +49,16 @@ impl State {
     }
 
     pub(crate) fn refresh_at(&mut self, now: chrono::DateTime<chrono::Local>) {
-        if let Err(error) = self.load_page(now) {
+        if let Err(error) = self.selection.refresh(self.storage.as_ref()) {
             self.selection.clear_details();
-            self.projects.clear_data();
-            self.today.entries = Default::default();
-            self.data_unavailable = true;
             self.report_storage_error(&error);
-        } else {
-            self.data_unavailable = false;
         }
-    }
-
-    fn load_page(
-        &mut self,
-        now: chrono::DateTime<chrono::Local>,
-    ) -> crate::core::storage::StorageResult<()> {
         let storage = self.storage.as_ref();
-        self.selection.refresh(storage)?;
         match self.navigation.page {
-            Page::Projects => self.projects.refresh(storage)?,
-            Page::Today => {
-                self.today.entries =
-                    crate::viewmodel::today::TimelineEntriesViewModel::load(storage, now)?
-            }
+            Page::Projects => self.projects.refresh(storage),
+            Page::Today => self.today.refresh_entries(storage, now),
             _ => {}
         }
-        Ok(())
     }
 
     fn report_storage_error(&mut self, error: &crate::core::storage::StorageError) {
@@ -84,7 +67,6 @@ impl State {
 
     pub(crate) fn with_storage(storage: Box<dyn Storage>) -> Self {
         Self {
-            data_unavailable: false,
             selection: SelectionState::default(),
             notice: None,
             navigation: NavigationState::default(),

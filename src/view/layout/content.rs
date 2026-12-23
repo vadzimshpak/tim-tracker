@@ -9,9 +9,6 @@ use crate::view::pages::settings;
 use crate::view::pages::today;
 
 pub fn render(s: &State, k: &rune_kit::Kit, overlays: &mut Vec<El>) -> El {
-    if s.data_unavailable && matches!(s.navigation.page, Page::Projects | Page::Today) {
-        return rune::text("Could not load data. Reopen this page to retry.");
-    }
     match s.navigation.page {
         Page::Dashboard => dashboard::render().key("page-dashboard"),
         Page::Today => today::render(&s.today, k).key("page-today"),

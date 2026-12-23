@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 pub struct MemoryStorage {
+    fail_entries_once: std::cell::Cell<bool>,
+    fail_stop_once: bool,
     last_workspace: i64,
     last_project: i64,
     last_task: i64,
@@ -29,6 +31,20 @@ fn allocate(last: &mut i64) -> StorageResult<i64> {
 }
 
 impl MemoryStorage {
+    pub fn failing_next_entries_load() -> Self {
+        Self {
+            fail_entries_once: std::cell::Cell::new(true),
+            ..Self::default()
+        }
+    }
+
+    pub fn failing_next_stop() -> Self {
+        Self {
+            fail_stop_once: true,
+            ..Self::default()
+        }
+    }
+
     fn update_period(
         &mut self,
         id: WorkTimeId,
@@ -248,6 +264,9 @@ impl Storage for MemoryStorage {
     }
 
     fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>> {
+        if self.fail_entries_once.replace(false) {
+            return Err(StorageError::Database("Read failed".into()));
+        }
         if filter.from > filter.to {
             return Err(StorageError::InvalidDateRange);
         }
@@ -312,6 +331,9 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
     fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()> {
+        if std::mem::take(&mut self.fail_stop_once) {
+            return Err(StorageError::Database("Stop failed".into()));
+        }
         self.update_period(id, at.date_naive(), Some(at))
             .map(|_| ())
     }
