@@ -1,6 +1,5 @@
 use crate::core::calendar::next_day_start;
 use crate::state::State;
-use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
 use crate::viewmodel::today::ClockReading;
 use chrono::{DateTime, Local};
@@ -31,12 +30,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     }
     if let Err(error) = s.handle_timer_result(result) {
         eprintln!("Timer update failed: {error:?}");
-        if matches!(error, crate::viewmodel::today::TimerError::InvalidDay) {
-            s.notice = Some(Notice::new(
-                "Timer update failed",
-                "Check the system clock and try again.",
-            ));
-        }
+
         return true;
     }
     if s.today.is_timer_running()

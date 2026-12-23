@@ -1,7 +1,6 @@
 pub(crate) mod rate;
 use crate::core::storage::Storage;
 use crate::model::workspace::{ItemId, TaskId};
-use crate::model::worktime::WorkDayError;
 use crate::storage::memory::MemoryStorage;
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
@@ -47,18 +46,7 @@ impl State {
         if let Err(TimerError::Storage(error)) = &result {
             self.report_storage_error(error);
         }
-        if let Err(TimerError::Day(error)) = &result {
-            let message = match error {
-                WorkDayError::AlreadyRunning => "This day already has a running timer.",
-                WorkDayError::OverlappingPeriod => "This period overlaps an existing entry.",
-                WorkDayError::WrongDate | WorkDayError::OutsideDay => {
-                    "The period falls outside the workday."
-                }
-                WorkDayError::NotRunning => "There is no active period to stop.",
-                WorkDayError::Period(_) => "The end time is invalid.",
-            };
-            self.notice = Some(Notice::new("Time entry conflict", message));
-        }
+
         result
     }
 

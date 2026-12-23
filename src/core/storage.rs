@@ -2,8 +2,8 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkTimeId};
-use chrono::{Local, NaiveDate};
+use crate::model::worktime::{WorkDay, WorkDayError, WorkTimeId};
+use chrono::{DateTime, Local, NaiveDate};
 
 pub type StorageResult<T> = Result<T, StorageError>;
 
@@ -17,11 +17,29 @@ pub enum StorageError {
     WorkspaceCannotInherit,
     InvalidRate,
     IdExhausted,
+    InvalidDay,
+    Day(WorkDayError),
+}
+
+impl From<WorkDayError> for StorageError {
+    fn from(error: WorkDayError) -> Self {
+        Self::Day(error)
+    }
 }
 
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::InvalidDay => "The workday is unavailable.",
+            Self::Day(error) => match error {
+                WorkDayError::AlreadyRunning => "This day already has a running timer.",
+                WorkDayError::OverlappingPeriod => "This period overlaps an existing entry.",
+                WorkDayError::WrongDate | WorkDayError::OutsideDay => {
+                    "The period falls outside the workday."
+                }
+                WorkDayError::NotRunning => "There is no active period to stop.",
+                WorkDayError::Period(_) => "The end time is invalid.",
+            },
             Self::MissingWorkspace(_) => "Workspace not found.",
             Self::MissingProject(_) => "Project not found.",
             Self::MissingTask(_) => "Task not found.",
@@ -108,16 +126,17 @@ pub trait Storage {
     fn complete_task(&mut self, id: TaskId) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 
-    fn next_work_time_id(&mut self) -> StorageResult<WorkTimeId>;
+    fn start_work_time(
+        &mut self,
+        task: Option<TaskId>,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId>;
+    fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()>;
+    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId>;
 
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>>;
-    fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;
 
     fn today(&self) -> StorageResult<Option<WorkDay>> {
         self.day(Local::now().date_naive())
-    }
-
-    fn today_mut(&mut self) -> &mut WorkDay {
-        self.day_mut(Local::now().date_naive())
     }
 }

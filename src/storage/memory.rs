@@ -1,10 +1,12 @@
+use crate::core::calendar::next_day_start;
 use crate::core::storage::{Storage, StorageError, StorageResult};
 use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkTimeId};
+use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::NaiveDate;
+use chrono::{DateTime, Local};
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
@@ -30,6 +32,65 @@ fn validated_title(title: &str) -> StorageResult<&str> {
         return Err(StorageError::EmptyTitle);
     }
     Ok(title)
+}
+
+impl MemoryStorage {
+    fn snapshot(&self, id: TaskId) -> StorageResult<TaskSnapshot> {
+        let task = self.tasks.get(&id).ok_or(StorageError::MissingTask(id))?;
+        if task.completed {
+            return Err(StorageError::CompletedTask(id));
+        }
+        let params = self
+            .task_params(id)?
+            .ok_or(StorageError::MissingProject(task.project_id))?;
+        Ok(TaskSnapshot {
+            id,
+            hourly_rate: params.hourly_rate,
+        })
+    }
+
+    fn update_period(
+        &mut self,
+        id: WorkTimeId,
+        date: NaiveDate,
+        end: Option<DateTime<Local>>,
+    ) -> StorageResult<WorkTimeId> {
+        let mut day = self
+            .days
+            .values()
+            .find(|day| {
+                day.work_times()
+                    .last()
+                    .is_some_and(|p| p.id == id && p.is_running())
+            })
+            .cloned()
+            .ok_or(WorkDayError::NotRunning)?;
+        if date < day.date() {
+            return Err(StorageError::InvalidDay);
+        }
+        let mut last_id = self.last_period;
+        let mut current = id;
+        let mut changes = Vec::new();
+        // Validate the entire rollover, including a possible stop, before publishing any day.
+        while day.date() < date {
+            let at = next_day_start(day.date()).ok_or(StorageError::InvalidDay)?;
+            let task = day.end_active(at.to_utc())?;
+            changes.push(day);
+            let next = at.date_naive();
+            day = self.day(next)?.unwrap_or_else(|| WorkDay::new(next));
+            current = WorkTimeId(allocate(&mut last_id)?);
+            day.add_work_time(WorkTime::start_at(current, task, at.to_utc()))?;
+        }
+        if let Some(at) = end {
+            day.end_active(at.to_utc())?;
+        }
+        changes.push(day);
+        for day in changes {
+            self.days.insert(day.date(), day);
+        }
+        self.last_period = last_id;
+        Ok(current)
+    }
 }
 
 impl Storage for MemoryStorage {
@@ -209,14 +270,38 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
-    fn next_work_time_id(&mut self) -> StorageResult<WorkTimeId> {
-        allocate(&mut self.last_period).map(WorkTimeId)
+    fn start_work_time(
+        &mut self,
+        task: Option<TaskId>,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId> {
+        let snapshot = task.map(|id| self.snapshot(id)).transpose()?;
+        let date = at.date_naive();
+        let id = WorkTimeId(allocate(&mut self.last_period)?);
+        self.days
+            .entry(date)
+            .or_insert_with(|| WorkDay::new(date))
+            .add_work_time(WorkTime::start_at(id, snapshot, at.to_utc()))?;
+        Ok(id)
+    }
+    fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()> {
+        self.update_period(id, at.date_naive(), Some(at))
+            .map(|_| ())
+    }
+    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId> {
+        self.update_period(id, date, None)
     }
 
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>> {
         Ok(self.days.get(&date).cloned())
     }
+}
 
+#[cfg(test)]
+impl MemoryStorage {
+    fn today_mut(&mut self) -> &mut WorkDay {
+        self.day_mut(Local::now().date_naive())
+    }
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
         self.days.entry(date).or_insert_with(|| WorkDay::new(date))
     }
@@ -596,8 +681,8 @@ mod tests {
             .unwrap();
         assert!(storage.today().unwrap().is_none());
 
+        add_two_periods(storage.today_mut(), FIRST, SECOND);
         let store: &mut dyn Storage = &mut storage;
-        add_two_periods(store.today_mut(), FIRST, SECOND);
         assert_eq!(store.today().unwrap().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel

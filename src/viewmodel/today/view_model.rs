@@ -1,9 +1,8 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
-use crate::core::calendar::next_day_start;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::TaskId;
-use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime};
+use crate::model::worktime::WorkTimeId;
 use chrono::{DateTime, Local, NaiveDate};
 use std::time::Instant;
 
@@ -34,12 +33,12 @@ impl ClockReading {
 #[derive(Debug)]
 pub enum TimerError {
     Storage(StorageError),
-    Day(WorkDayError),
-    InvalidDay,
+
     ClockChanged,
 }
 
 struct Timer {
+    id: WorkTimeId,
     task: Option<TaskId>,
     started: ClockReading,
     last_tick: DateTime<Local>,
@@ -86,34 +85,12 @@ impl TodayViewModel {
         if self.is_timer_running() {
             return self.stop_timer(storage, clock);
         }
-        let snapshot = if let Some(id) = selected_task {
-            let task = storage
-                .task(id)
-                .map_err(TimerError::Storage)?
-                .ok_or(TimerError::Storage(StorageError::MissingTask(id)))?;
-            if task.completed {
-                return Err(TimerError::Storage(StorageError::CompletedTask(id)));
-            }
-            let params = storage
-                .task_params(id)
-                .map_err(TimerError::Storage)?
-                .ok_or(TimerError::Storage(StorageError::MissingProject(
-                    task.project_id,
-                )))?;
-            Some(TaskSnapshot {
-                id,
-                hourly_rate: params.hourly_rate,
-            })
-        } else {
-            None
-        };
         let now = clock.wall;
-        let id = storage.next_work_time_id().map_err(TimerError::Storage)?;
-        storage
-            .day_mut(now.date_naive())
-            .add_work_time(WorkTime::start_at(id, snapshot, now.to_utc()))
-            .map_err(TimerError::Day)?;
+        let id = storage
+            .start_work_time(selected_task, now)
+            .map_err(TimerError::Storage)?;
         self.timer = Some(Timer {
+            id,
             task: selected_task,
             started: clock,
             last_tick: now,
@@ -127,54 +104,7 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         clock: ClockReading,
     ) -> Result<(), TimerError> {
-        self.follow_clock(storage, clock)?;
-        self.finish_at_last_tick(storage)
-    }
-
-    fn finish_at_last_tick(&mut self, storage: &mut dyn Storage) -> Result<(), TimerError> {
-        if let Some(last) = self.last_tick() {
-            storage
-                .day_mut(last.date_naive())
-                .end_active(last.to_utc())
-                .map_err(TimerError::Day)?;
-            self.timer = None;
-        }
-        Ok(())
-    }
-
-    fn split_days(
-        storage: &mut dyn Storage,
-        from: NaiveDate,
-        to: NaiveDate,
-    ) -> Result<(), TimerError> {
-        // Validate every affected day before committing any changes to storage.
-        let mut day = storage
-            .day(from)
-            .map_err(TimerError::Storage)?
-            .ok_or(TimerError::InvalidDay)?;
-        let mut finished = Vec::new();
-        while day.date() < to {
-            let boundary = next_day_start(day.date()).ok_or(TimerError::InvalidDay)?;
-            let task = day.end_active(boundary.to_utc()).map_err(TimerError::Day)?;
-            finished.push(day);
-            let date = boundary.date_naive();
-            day = storage
-                .day(date)
-                .map_err(TimerError::Storage)?
-                .unwrap_or_else(|| WorkDay::new(date));
-            day.add_work_time(WorkTime::start_at(
-                storage.next_work_time_id().map_err(TimerError::Storage)?,
-                task,
-                boundary.to_utc(),
-            ))
-            .map_err(TimerError::Day)?;
-        }
-        finished.push(day);
-        for day in finished {
-            let date = day.date();
-            *storage.day_mut(date) = day;
-        }
-        Ok(())
+        self.advance(storage, clock, true)
     }
 
     pub fn follow_clock(
@@ -182,25 +112,39 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         clock: ClockReading,
     ) -> Result<(), TimerError> {
+        self.advance(storage, clock, false)
+    }
+
+    fn advance(
+        &mut self,
+        storage: &mut dyn Storage,
+        clock: ClockReading,
+        stop: bool,
+    ) -> Result<(), TimerError> {
         let Some(timer) = &mut self.timer else {
             return Ok(());
         };
-        let now = clock.wall;
-        let date = timer.last_tick.date_naive();
-        // Validate before splitting days so a clock jump cannot create phantom periods.
-        if clock.drift_exceeds_limit(timer.started) || now.date_naive() < date {
-            self.finish_at_last_tick(storage)?;
-            return Err(TimerError::ClockChanged);
-        }
-        // Small backwards corrections must never shorten an accepted period.
-        if now < timer.last_tick {
-            return Ok(());
-        }
-        if date < now.date_naive() {
-            Self::split_days(storage, date, now.date_naive())?;
+        let last = timer.last_tick;
+        let changed =
+            clock.drift_exceeds_limit(timer.started) || clock.wall.date_naive() < last.date_naive();
+        let now = if changed { last } else { clock.wall.max(last) };
+        if changed || stop {
+            storage
+                .finish_work_time(timer.id, now)
+                .map_err(TimerError::Storage)?;
+            self.timer = None;
+        } else {
+            if now.date_naive() != last.date_naive() {
+                timer.id = storage
+                    .continue_work_time(timer.id, now.date_naive())
+                    .map_err(TimerError::Storage)?;
+            }
+            timer.last_tick = now;
         }
         self.timeline.select_time(now.time());
-        timer.last_tick = now;
+        if changed {
+            return Err(TimerError::ClockChanged);
+        }
         Ok(())
     }
 }
@@ -514,16 +458,16 @@ mod tests {
         let later = start + Duration::days(2);
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
+        let id = storage.start_work_time(None, later).unwrap();
+        storage
+            .finish_work_time(id, later + Duration::minutes(1))
+            .unwrap();
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
-        let id = storage.next_work_time_id().unwrap();
-        let day = storage.day_mut(later.date_naive());
-        day.add_work_time(WorkTime::start_at(id, None, later.to_utc()))
-            .unwrap();
-        day.end_active(later.to_utc() + Duration::minutes(1))
-            .unwrap();
         assert!(matches!(
             vm.follow_clock(&mut storage, clock(later)),
-            Err(TimerError::Day(WorkDayError::OverlappingPeriod))
+            Err(TimerError::Storage(StorageError::Day(
+                crate::model::worktime::WorkDayError::OverlappingPeriod
+            )))
         ));
         assert_eq!(vm.last_tick(), Some(start));
         assert!(

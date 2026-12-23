@@ -39,22 +39,13 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
         page: Page::Today,
         ..State::default()
     };
-    let day = state.storage.today_mut();
-    let start = crate::core::calendar::start_of_day(day.date())
-        .unwrap()
-        .to_utc();
+    let start = crate::core::calendar::start_of_day(chrono::Local::now().date_naive()).unwrap();
     for i in 0..12 {
         let at = start + chrono::Duration::seconds(i);
-        let id = state.storage.next_work_time_id().unwrap();
+        let id = state.storage.start_work_time(None, at).unwrap();
         state
             .storage
-            .today_mut()
-            .add_work_time(crate::model::worktime::WorkTime::start_at(id, None, at))
-            .unwrap();
-        state
-            .storage
-            .today_mut()
-            .end_active(at + chrono::Duration::seconds(1))
+            .finish_work_time(id, at + chrono::Duration::seconds(1))
             .unwrap();
     }
     let mut rt = Runtime::new(
