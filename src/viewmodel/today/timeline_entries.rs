@@ -1,7 +1,7 @@
 use crate::core::statistics::WorkSummary;
 use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord};
 use crate::model::{Money, WorkTime, WorkTimeId};
-use chrono::{DateTime, Duration, Local, NaiveTime};
+use chrono::{DateTime, Duration, Local};
 
 #[derive(Default)]
 pub struct TimelineEntriesViewModel {
@@ -15,8 +15,8 @@ pub struct TimelineEntry {
     pub id: WorkTimeId,
     pub parents: Option<[String; 2]>,
     pub title: String,
-    pub start: NaiveTime,
-    pub end: NaiveTime,
+    pub start: DateTime<chrono_tz::Tz>,
+    pub end: DateTime<chrono_tz::Tz>,
     pub running: bool,
     pub duration: Duration,
     pub hourly_rate: Option<Money>,
@@ -28,7 +28,7 @@ impl TimelineEntriesViewModel {
         if let (Some((period, zone)), Some(row)) = (&self.active, self.items.last_mut()) {
             self.summary.clone_from(&self.finished);
             self.summary.include(period, now.to_utc());
-            row.end = now.with_timezone(zone).time();
+            row.end = now.with_timezone(zone);
             row.duration = period.duration_at(now.to_utc());
             row.earnings = period.earnings_at(now.to_utc());
         }
@@ -58,12 +58,11 @@ impl TimelineEntriesViewModel {
                     id: period.id,
                     parents,
                     title,
-                    start: period.started_at().with_timezone(&zone).time(),
+                    start: period.started_at().with_timezone(&zone),
                     end: period
                         .ended_at()
                         .unwrap_or(now.to_utc())
-                        .with_timezone(&zone)
-                        .time(),
+                        .with_timezone(&zone),
                     running: period.is_running(),
                     duration: period.duration_at(now.to_utc()),
                     hourly_rate: period.hourly_rate(),

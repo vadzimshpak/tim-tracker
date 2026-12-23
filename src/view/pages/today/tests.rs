@@ -200,13 +200,15 @@ fn space_toggles_once_per_press_on_today() {
 fn long_period_labels_leave_room_for_centered_timers() {
     use super::components::timeline_entries::TimelineEntries;
     use crate::viewmodel::today::TimelineEntry;
-    use chrono::{Duration, NaiveTime};
+    use chrono::{Duration, TimeZone};
     use rune::{Env, Runtime};
 
     let mut rt = Runtime::new(
         11_i64,
         |seconds, _| {
-            let start = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+            let start = chrono_tz::UTC
+                .with_ymd_and_hms(2026, 1, 1, 9, 0, 0)
+                .unwrap();
             let duration = Duration::seconds(*seconds);
             TimelineEntries::render(
                 &[TimelineEntry {

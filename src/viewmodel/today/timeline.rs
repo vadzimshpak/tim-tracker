@@ -1,9 +1,11 @@
 use std::ops::RangeInclusive;
 
-const LAST_MINUTE_OF_DAY: i32 = 24 * 60 - 1;
+use crate::core::calendar::DaySpan;
+use chrono::{DateTime, Duration, TimeZone, Timelike, Utc};
 const MINUTES_PER_TICK: f32 = 5.0;
 
 pub struct TimelineViewModel {
+    pub day: Option<DaySpan>,
     pub(crate) viewport_width: f32,
     selected_minute: i32,
     second: u32,
@@ -14,6 +16,7 @@ pub struct TimelineViewModel {
 impl Default for TimelineViewModel {
     fn default() -> Self {
         Self {
+            day: None,
             viewport_width: 0.0,
             selected_minute: 14 * 60,
             second: 0,
@@ -35,7 +38,7 @@ impl TimelineViewModel {
 
     pub fn visible_day_minutes(&self) -> RangeInclusive<i32> {
         let start = self.start_minute();
-        start.max(0)..=(start + self.visible_minutes()).min(LAST_MINUTE_OF_DAY)
+        start.max(0)..=(start + self.visible_minutes()).min(self.day_minutes() - 1)
     }
 
     pub fn selected_minute(&self) -> i32 {
@@ -46,16 +49,60 @@ impl TimelineViewModel {
         self.start_minute() * 60 + self.second as i32
     }
 
-    pub fn select_time(&mut self, time: chrono::NaiveTime) {
-        use chrono::Timelike;
-        self.selected_minute = (time.num_seconds_from_midnight() / 60) as i32;
-        self.second = time.second();
-        self.remainder = 0.0;
+    pub fn set_day(&mut self, day: DaySpan) {
+        self.day = Some(day);
+        self.selected_minute = self.selected_minute.min(self.day_minutes() - 1);
+        self.half_span = self.half_span.min(self.day_minutes() as f32 / 2.);
+    }
+
+    pub fn day_minutes(&self) -> i32 {
+        self.day
+            .map_or(1440, |day| (day.end - day.start).num_minutes() as i32)
+    }
+
+    pub fn second_at(&self, at: DateTime<Utc>) -> i32 {
+        self.day.map_or_else(
+            || at.time().num_seconds_from_midnight() as i32,
+            |day| (at - day.start).num_seconds() as i32,
+        )
+    }
+
+    pub fn select_time(&mut self, day: DaySpan, at: DateTime<Utc>) {
+        self.set_day(day);
+        let seconds = self.second_at(at);
+        self.selected_minute = seconds / 60;
+        self.second = (seconds % 60) as u32;
+        self.remainder = 0.;
+    }
+
+    pub fn clock_minute(&self, minute: i32) -> i32 {
+        self.day.map_or(minute, |day| {
+            let time = (day.start + Duration::minutes(minute.into())).with_timezone(&day.zone);
+            (time.time().num_seconds_from_midnight() / 60) as i32
+        })
+    }
+
+    pub fn label(&self, minute: i32) -> String {
+        let Some(day) = self.day else {
+            return format!("{:02}:{:02}", minute / 60, minute % 60);
+        };
+        let time = (day.start + Duration::minutes(minute.into())).with_timezone(&day.zone);
+        let repeated = day
+            .zone
+            .from_local_datetime(&time.naive_local())
+            .single()
+            .is_none();
+        if repeated || time.date_naive() != day.date {
+            time.format("%H:%M %:z").to_string()
+        } else {
+            time.format("%H:%M").to_string()
+        }
     }
 
     pub fn zoom(&mut self, factor: f32) {
         if factor.is_finite() && factor > 0.0 {
-            self.half_span = (self.half_span / factor).clamp(15.0, 720.0);
+            self.half_span =
+                (self.half_span / factor).clamp(15.0, (self.day_minutes() as f32 / 2.).max(15.));
         }
     }
 
@@ -71,7 +118,7 @@ impl TimelineViewModel {
         let movement = self.remainder + delta;
         let steps = movement.clamp(
             -self.selected_minute as f32,
-            (LAST_MINUTE_OF_DAY - self.selected_minute) as f32,
+            (self.day_minutes() - 1 - self.selected_minute) as f32,
         );
         if steps.abs() >= 1.0 {
             self.second = 0;

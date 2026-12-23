@@ -6,7 +6,6 @@ use crate::view::navigation::Page;
 use crate::view::theme::period_color;
 use crate::viewmodel::today::TimelineEntry;
 use crate::viewmodel::today::TimelineViewModel;
-use chrono::Timelike;
 use rune::{Color, El, MagnifyEvent, Shape, Tx, WheelEvent, canvas, el};
 
 const HEIGHT: f32 = 172.0;
@@ -20,7 +19,7 @@ const LABEL_HEIGHT: f32 = 20.0;
 const CURSOR_WIDTH: f32 = 2.0;
 const CURSOR_HEIGHT: f32 = 100.0;
 const CURSOR_TOP: f32 = 42.0;
-const READOUT_WIDTH: f32 = 80.0;
+const READOUT_WIDTH: f32 = 144.0;
 const READOUT_HEIGHT: f32 = 28.0;
 const READOUT_TOP: f32 = 8.0;
 
@@ -83,8 +82,8 @@ impl Timeline {
         let mut bars = Shape::with_capacity(entries.len());
         let width = vm.viewport_width - 2.0 * SCALE_PADDING;
         for entry in entries {
-            let start = entry.start.num_seconds_from_midnight() as i32;
-            let end = entry.end.num_seconds_from_midnight() as i32;
+            let start = vm.second_at(entry.start.to_utc());
+            let end = vm.second_at(entry.end.to_utc());
             let Some((x, length)) = Self::bar_bounds(vm, width, start, end) else {
                 continue;
             };
@@ -128,7 +127,11 @@ impl Timeline {
         let minutes = vm.visible_minutes();
         let start = vm.start_minute();
         let step = width / minutes as f32;
-        let (tick_interval, label_interval) = Self::intervals(step);
+        let (tick_interval, label_interval) = Self::intervals(if vm.day_minutes() > 1440 {
+            step * 0.55
+        } else {
+            step
+        });
         let mut ticks = Shape::with_capacity((minutes / tick_interval + 1) as usize);
         let mut labels = Vec::with_capacity((minutes / label_interval + 1) as usize);
         for minute in vm.visible_day_minutes().filter(|m| m % tick_interval == 0) {
@@ -139,10 +142,10 @@ impl Timeline {
             }
             let x = SCALE_PADDING + seconds as f32 / 60.0 * step;
             let multiplier = Self::tick_scale(minutes, offset);
-            ticks = Self::draw_tick(ticks, minute, x, multiplier);
+            ticks = Self::draw_tick(ticks, vm.clock_minute(minute), x, multiplier);
             if minute % label_interval == 0 {
                 let distance = (x - vm.viewport_width / 2.0).abs();
-                labels.push(Self::render_label(minute, x, multiplier, distance));
+                labels.push(Self::render_label(vm, minute, x, multiplier, distance));
             }
         }
         scale
@@ -183,20 +186,25 @@ impl Timeline {
         )
     }
 
-    fn render_label(minute: i32, x: f32, multiplier: f32, distance: f32) -> El {
+    fn render_label(
+        vm: &TimelineViewModel,
+        minute: i32,
+        x: f32,
+        multiplier: f32,
+        distance: f32,
+    ) -> El {
         const LABEL_TOP: f32 = 12.0;
         const EDGE_DROP: f32 = 5.0;
         let y = LABEL_TOP + EDGE_DROP * (1.0 - multiplier);
+        let label = vm.label(minute);
+        let width = if label.len() > 5 { 110. } else { LABEL_WIDTH };
         el().key(format!("timeline-label-{minute}"))
-            .absolute(x - LABEL_WIDTH / 2.0, y)
-            .size(LABEL_WIDTH, LABEL_HEIGHT)
+            .absolute(x - width / 2.0, y)
+            .size(width, LABEL_HEIGHT)
             .center()
             .scale(0.5 + 0.5 * multiplier)
             .opacity(Self::label_opacity(distance))
-            .child(TimeDisplay::render(
-                Self::format_time(minute),
-                Color::srgb(0xBBBBBB),
-            ))
+            .child(TimeDisplay::render(label, Color::srgb(0xBBBBBB)))
     }
 
     fn render_cursor(vm: &TimelineViewModel) -> El {
@@ -207,7 +215,11 @@ impl Timeline {
             .w_full()
             .h(HEIGHT)
             .child(Self::render_needle(center, color))
-            .child(Self::render_readout(center, color, vm.selected_minute()))
+            .child(Self::render_readout(
+                center,
+                color,
+                vm.label(vm.selected_minute()),
+            ))
     }
 
     fn render_needle(center: f32, color: Color) -> El {
@@ -217,11 +229,11 @@ impl Timeline {
             .radius(CURSOR_WIDTH / 2.0)
     }
 
-    fn render_readout(center: f32, color: Color, minute: i32) -> El {
+    fn render_readout(center: f32, color: Color, label: String) -> El {
         el().absolute(center - READOUT_WIDTH / 2.0, READOUT_TOP)
             .size(READOUT_WIDTH, READOUT_HEIGHT)
             .center()
-            .child(TimeDisplay::render(Self::format_time(minute), color))
+            .child(TimeDisplay::render(label, color))
     }
 
     fn tick_scale(minutes: i32, offset: i32) -> f32 {
@@ -235,10 +247,6 @@ impl Timeline {
         const FADE_END: f32 = 70.0;
         let t = ((distance - FADE_START) / (FADE_END - FADE_START)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
-    }
-
-    fn format_time(minute: i32) -> String {
-        format!("{:02}:{:02}", minute / 60, minute % 60)
     }
 }
 
@@ -369,7 +377,12 @@ fn profile_timeline() {
 #[test]
 fn work_times_clip_to_scale_and_follow_the_needle() {
     let mut vm = TimelineViewModel::default();
-    vm.select_time(chrono::NaiveTime::from_hms_opt(14, 0, 30).unwrap());
+    let day = crate::core::calendar::DaySpan::new(
+        chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        chrono_tz::UTC,
+    )
+    .unwrap();
+    vm.select_time(day, day.start + chrono::Duration::seconds(14 * 3600 + 30));
     let origin = vm.start_second();
     let center = 14 * 3600 + 30;
     let bounds = |start, end| Timeline::bar_bounds(&vm, 240.0, start, end);

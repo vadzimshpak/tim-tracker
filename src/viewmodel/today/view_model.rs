@@ -3,7 +3,7 @@ use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::{TaskId, WorkTimeId};
 use crate::viewmodel::LoadState;
-use chrono::{DateTime, Local, NaiveDate};
+use chrono::{DateTime, Local};
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
@@ -56,13 +56,14 @@ pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
     pub entries: LoadState<TimelineEntriesViewModel>,
     scheduled_day: Option<crate::core::calendar::DaySpan>,
-    pub display_date: Option<NaiveDate>,
     timer: Option<Timer>,
 }
 
 impl TodayViewModel {
     pub fn refresh_entries(&mut self, storage: &dyn Storage, now: DateTime<Local>) {
-        self.display_date = storage.settings().day(now.to_utc()).map(|day| day.date);
+        if let Some(day) = storage.settings().day(now.to_utc()) {
+            self.timeline.set_day(day);
+        }
         self.entries = TimelineEntriesViewModel::load(storage, now).into();
     }
 
@@ -118,8 +119,7 @@ impl TodayViewModel {
             saved_minute: 0,
         });
         if let Some(day) = storage.settings().day(now.to_utc()) {
-            self.timeline
-                .select_time(now.with_timezone(&day.zone).time());
+            self.timeline.select_time(day, now.to_utc());
         }
         Ok(())
     }
@@ -194,8 +194,7 @@ impl TodayViewModel {
             timer.last_tick = now;
         }
         if let Some(day) = storage.settings().day(now.to_utc()) {
-            self.timeline
-                .select_time(now.with_timezone(&day.zone).time());
+            self.timeline.select_time(day, now.to_utc());
         }
         if changed {
             return Err(TimerError::ClockChanged);
@@ -369,8 +368,11 @@ mod tests {
         let mut cached =
             TimelineEntriesViewModel::load(&storage, start + Duration::seconds(2)).unwrap();
         cached.tick(now);
-        assert_eq!(cached.items[0].end, (start + Duration::seconds(1)).time());
-        assert_eq!(cached.items[1].end, now.time());
+        assert_eq!(
+            cached.items[0].end.to_utc(),
+            (start + Duration::seconds(1)).to_utc()
+        );
+        assert_eq!(cached.items[1].end.to_utc(), now.to_utc());
         assert_eq!(cached.items[1].duration, Duration::seconds(1));
         assert_eq!(
             cached.summary.earnings(),

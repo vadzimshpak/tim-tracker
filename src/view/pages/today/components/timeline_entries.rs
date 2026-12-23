@@ -162,13 +162,15 @@ impl TimelineEntries {
     }
 
     fn render_time(entry: &TimelineEntry, color: Color) -> El {
+        let changed = entry.start.offset() != entry.end.offset();
+        let format = if changed { "%H:%M %:z" } else { "%H:%M:%S" };
         let range = format!(
             "{} \u{2013} {}",
-            entry.start.format("%H:%M:%S"),
-            entry.end.format("%H:%M:%S")
+            entry.start.format(format),
+            entry.end.format(format)
         );
         col()
-            .w(TIME_WIDTH)
+            .w(if changed { 195. } else { TIME_WIDTH })
             .items_center()
             .gap(4.)
             .child(

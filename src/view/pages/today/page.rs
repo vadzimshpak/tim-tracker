@@ -8,7 +8,9 @@ use rune_kit::Kit;
 
 pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
     let date = vm
-        .display_date
+        .timeline
+        .day
+        .map(|day| day.date)
         .unwrap_or_else(|| chrono::Utc::now().date_naive());
     let (timeline, list) = match &vm.entries {
         LoadState::Ready(entries) => (
