@@ -10,8 +10,24 @@ pub(crate) use sidebar::install_icons;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
-    let path = s.selected_task.and_then(|id| s.storage.task_path(id));
-    let rate = s.selected_task.and_then(|id| s.storage.task_params(id));
+    let selected = s
+        .selected_task
+        .map(|id| -> crate::core::storage::StorageResult<_> {
+            Ok((s.storage.task_path(id)?, s.storage.task_params(id)?))
+        })
+        .transpose();
+    let path = match selected {
+        Ok(selected) => {
+            let (path, rate) = selected.unwrap_or_default();
+            workspace_path::render(
+                path.as_ref()
+                    .map(|names| names.each_ref().map(String::as_str)),
+                rate.as_ref(),
+                &k,
+            )
+        }
+        Err(error) => rune::text(error.to_string()),
+    };
 
     let mut overlays = Vec::new();
     let main = row()
@@ -24,7 +40,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             |s: &mut State| &mut s.sidebar,
             sidebar::render(s, &k),
         )
-        .toolbar(Toolbar::new().trailing(workspace_path::render(path, rate, &k)))
+        .toolbar(Toolbar::new().trailing(path))
         .build(&k);
     if let Some(notice) = &s.notice {
         overlays.push(notice.render(&k));

@@ -16,11 +16,17 @@ pub fn render(level: ProjectLevel, storage: &dyn Storage, k: &Kit) -> Option<El>
         ProjectLevel::Workspaces => return None,
         ProjectLevel::Projects(id) => (id, None),
         ProjectLevel::Tasks(id) | ProjectLevel::Archive(id) => {
-            let project = storage.project(id)?;
+            let project = match storage.project(id) {
+                Ok(value) => value?,
+                Err(e) => return Some(text(e.to_string())),
+            };
             (project.workspace_id, Some(project))
         }
     };
-    let workspace = storage.workspace(workspace_id)?;
+    let workspace = match storage.workspace(workspace_id) {
+        Ok(value) => value?,
+        Err(e) => return Some(text(e.to_string())),
+    };
     let link = |title: &str| {
         text(title.to_owned())
             .font(k.ty.body)

@@ -37,7 +37,7 @@ impl WorkspaceParams {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub enum ParamOverride<T> {
     #[default]
     Inherit,
@@ -53,12 +53,14 @@ impl<T: Copy> ParamOverride<T> {
     }
 }
 
+#[derive(Clone)]
 pub struct Workspace {
     pub id: WorkspaceId,
     pub title: String,
     pub params: WorkspaceParams,
 }
 
+#[derive(Clone)]
 pub struct Project {
     pub id: ProjectId,
     pub workspace_id: WorkspaceId,
@@ -67,6 +69,7 @@ pub struct Project {
     pub params: ParamOverride<WorkspaceParams>,
 }
 
+#[derive(Clone)]
 pub struct Task {
     pub id: TaskId,
     pub project_id: ProjectId,

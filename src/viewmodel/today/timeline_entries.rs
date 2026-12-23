@@ -1,4 +1,4 @@
-use crate::core::storage::Storage;
+use crate::core::storage::{Storage, StorageResult};
 use crate::model::money::{Currency, Money};
 use crate::model::worktime::WorkTimeId;
 use chrono::{DateTime, Duration, Local, NaiveTime};
@@ -6,10 +6,10 @@ use chrono::{DateTime, Duration, Local, NaiveTime};
 #[derive(Default)]
 pub struct TimelineEntriesViewModel;
 
-pub struct TimelineEntry<'a> {
+pub struct TimelineEntry {
     pub id: WorkTimeId,
-    pub parents: Option<[&'a str; 2]>,
-    pub title: &'a str,
+    pub parents: Option<[String; 2]>,
+    pub title: String,
     pub start: NaiveTime,
     pub end: NaiveTime,
     pub running: bool,
@@ -18,11 +18,11 @@ pub struct TimelineEntry<'a> {
     pub earnings: Money,
 }
 
-pub fn daily_duration(entries: &[TimelineEntry<'_>]) -> Duration {
+pub fn daily_duration(entries: &[TimelineEntry]) -> Duration {
     entries.iter().map(|entry| entry.duration).sum()
 }
 
-pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<Money> {
+pub fn daily_totals(entries: &[TimelineEntry]) -> Vec<Money> {
     let earnings = entries
         .iter()
         .filter(|entry| entry.hourly_rate.is_some())
@@ -38,24 +38,25 @@ pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<Money> {
 }
 
 impl TimelineEntriesViewModel {
-    pub fn entries_at<'a>(
+    pub fn entries_at(
         &self,
-        storage: &'a dyn Storage,
+        storage: &dyn Storage,
         now: DateTime<Local>,
-    ) -> impl Iterator<Item = TimelineEntry<'a>> {
+    ) -> StorageResult<Vec<TimelineEntry>> {
         storage
-            .day(now.date_naive())
+            .day(now.date_naive())?
+            .as_ref()
             .into_iter()
             .flat_map(|day| day.work_times())
             .map(move |period| {
                 let (parents, title) = match period.task_id() {
-                    Some(id) => match storage.task_path(id) {
+                    Some(id) => match storage.task_path(id)? {
                         Some([workspace, project, task]) => (Some([workspace, project]), task),
-                        None => (None, "Unknown task"),
+                        None => (None, "Unknown task".into()),
                     },
-                    None => (None, "No task"),
+                    None => (None, "No task".into()),
                 };
-                TimelineEntry {
+                Ok(TimelineEntry {
                     id: period.id,
                     parents,
                     title,
@@ -68,7 +69,8 @@ impl TimelineEntriesViewModel {
                     duration: period.duration_at(now.to_utc()),
                     hourly_rate: period.hourly_rate(),
                     earnings: period.earnings_at(now.to_utc()),
-                }
+                })
             })
+            .collect()
     }
 }

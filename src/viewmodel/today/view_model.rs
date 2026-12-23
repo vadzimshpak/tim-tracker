@@ -40,6 +40,7 @@ pub enum TimerError {
 }
 
 struct Timer {
+    task: Option<TaskId>,
     started: ClockReading,
     last_tick: DateTime<Local>,
 }
@@ -66,13 +67,8 @@ impl TodayViewModel {
         self.timer.as_ref().map(|timer| timer.last_tick)
     }
 
-    pub fn running_task(&self, storage: &dyn Storage) -> Option<TaskId> {
-        let day = storage.day(self.last_tick()?.date_naive())?;
-        day.work_times()
-            .iter()
-            .rev()
-            .find(|period| period.is_running())
-            .and_then(WorkTime::task_id)
+    pub fn running_task(&self) -> Option<TaskId> {
+        self.timer.as_ref()?.task
     }
 
     pub fn elapsed(&self) -> Option<chrono::Duration> {
@@ -93,13 +89,17 @@ impl TodayViewModel {
         let snapshot = if let Some(id) = selected_task {
             let task = storage
                 .task(id)
+                .map_err(TimerError::Storage)?
                 .ok_or(TimerError::Storage(StorageError::MissingTask(id)))?;
             if task.completed {
                 return Err(TimerError::Storage(StorageError::CompletedTask(id)));
             }
-            let params = storage.task_params(id).copied().ok_or(TimerError::Storage(
-                StorageError::MissingProject(task.project_id),
-            ))?;
+            let params = storage
+                .task_params(id)
+                .map_err(TimerError::Storage)?
+                .ok_or(TimerError::Storage(StorageError::MissingProject(
+                    task.project_id,
+                )))?;
             Some(TaskSnapshot {
                 id,
                 hourly_rate: params.hourly_rate,
@@ -114,6 +114,7 @@ impl TodayViewModel {
             .add_work_time(WorkTime::start_at(id, snapshot, now.to_utc()))
             .map_err(TimerError::Day)?;
         self.timer = Some(Timer {
+            task: selected_task,
             started: clock,
             last_tick: now,
         });
@@ -147,7 +148,10 @@ impl TodayViewModel {
         to: NaiveDate,
     ) -> Result<(), TimerError> {
         // Validate every affected day before committing any changes to storage.
-        let mut day = storage.day(from).cloned().ok_or(TimerError::InvalidDay)?;
+        let mut day = storage
+            .day(from)
+            .map_err(TimerError::Storage)?
+            .ok_or(TimerError::InvalidDay)?;
         let mut finished = Vec::new();
         while day.date() < to {
             let boundary = next_day_start(day.date()).ok_or(TimerError::InvalidDay)?;
@@ -156,7 +160,7 @@ impl TodayViewModel {
             let date = boundary.date_naive();
             day = storage
                 .day(date)
-                .cloned()
+                .map_err(TimerError::Storage)?
                 .unwrap_or_else(|| WorkDay::new(date));
             day.add_work_time(WorkTime::start_at(
                 storage.next_work_time_id().map_err(TimerError::Storage)?,
@@ -241,9 +245,11 @@ mod tests {
         assert!(
             storage
                 .day(start.date_naive().succ_opt().unwrap())
+                .unwrap()
                 .is_none()
         );
-        let period = &storage.day(start.date_naive()).unwrap().work_times()[0];
+        let period_day = storage.day(start.date_naive()).unwrap().unwrap();
+        let period = &period_day.work_times()[0];
         assert_eq!(period.ended_at(), Some(last.to_utc()));
         assert_eq!(
             period.earnings_at(jump.wall.to_utc()),
@@ -279,7 +285,12 @@ mod tests {
         ));
         assert!(!vm.is_timer_running());
         assert_eq!(
-            storage.day(start.date_naive()).unwrap().work_times()[0].duration(),
+            storage
+                .day(start.date_naive())
+                .unwrap()
+                .unwrap()
+                .work_times()[0]
+                .duration(),
             Duration::seconds(30)
         );
     }
@@ -326,7 +337,7 @@ mod tests {
         vm.toggle_timer(&mut storage, task, clock(live)).unwrap();
         for seconds in [1, 2] {
             let now = live + Duration::seconds(seconds);
-            let entries: Vec<_> = vm.entries.entries_at(&storage, now).collect();
+            let entries: Vec<_> = vm.entries.entries_at(&storage, now).unwrap();
             assert_eq!(
                 daily_duration(&entries),
                 Duration::minutes(65) + Duration::seconds(seconds)
@@ -356,7 +367,7 @@ mod tests {
             if !running {
                 vm.stop_timer(&mut storage, clock(now)).unwrap();
             }
-            let entries: Vec<_> = vm.entries.entries_at(&storage, now).collect();
+            let entries: Vec<_> = vm.entries.entries_at(&storage, now).unwrap();
             assert_eq!(entries.len(), 2);
             assert!(
                 entries
@@ -395,7 +406,7 @@ mod tests {
         let entries: Vec<_> = vm
             .entries
             .entries_at(&storage, start + Duration::minutes(3))
-            .collect();
+            .unwrap();
         assert_eq!(entries[0].earnings, Money::ZERO_USD);
         assert_eq!(
             daily_totals(&entries),
@@ -422,9 +433,14 @@ mod tests {
         let live = vm
             .entries
             .entries_at(&storage, start + Duration::minutes(15))
+            .unwrap()
+            .into_iter()
             .next()
             .unwrap();
-        assert_eq!(live.parents, Some(["Workspace 1", "Project 1"]));
+        assert_eq!(
+            live.parents,
+            Some(["Workspace 1", "Project 1"].map(String::from))
+        );
         assert_eq!(live.title, "Task 1");
         assert_eq!(
             live.hourly_rate,
@@ -438,7 +454,9 @@ mod tests {
 
         let mut entries = vm
             .entries
-            .entries_at(&storage, start + Duration::minutes(90));
+            .entries_at(&storage, start + Duration::minutes(90))
+            .unwrap()
+            .into_iter();
         let stopped = entries.next().unwrap();
         assert_eq!(
             stopped.hourly_rate,
@@ -457,7 +475,7 @@ mod tests {
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
         let clock = simulated_clock(start);
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
-        assert!(storage.workspaces().is_empty());
+        assert!(storage.workspaces().unwrap().is_empty());
         assert_eq!(vm.timeline.selected_minute(), 555);
         vm.follow_clock(&mut storage, clock(start + Duration::minutes(1)))
             .unwrap();
@@ -465,6 +483,8 @@ mod tests {
         let entry = vm
             .entries
             .entries_at(&storage, start + Duration::minutes(1))
+            .unwrap()
+            .into_iter()
             .next()
             .unwrap();
         assert_eq!(entry.title, "No task");
@@ -473,13 +493,14 @@ mod tests {
         assert_eq!(entry.earnings, Money::from_cents(0, Currency::Usd));
         let stop = start + Duration::minutes(2);
         vm.toggle_timer(&mut storage, None, clock(stop)).unwrap();
-        assert!(storage.workspaces().is_empty());
+        assert!(storage.workspaces().unwrap().is_empty());
         vm.follow_clock(&mut storage, clock(stop + Duration::minutes(5)))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 557);
         vm.toggle_timer(&mut storage, None, clock(stop + Duration::minutes(6)))
             .unwrap();
-        let periods = storage.day(start.date_naive()).unwrap().work_times();
+        let periods_day = storage.day(start.date_naive()).unwrap().unwrap();
+        let periods = periods_day.work_times();
         assert_eq!(periods.len(), 2);
         assert_eq!(periods[0].duration(), Duration::minutes(2));
         assert!(periods.iter().all(|period| period.task_id().is_none()));
@@ -505,14 +526,27 @@ mod tests {
             Err(TimerError::Day(WorkDayError::OverlappingPeriod))
         ));
         assert_eq!(vm.last_tick(), Some(start));
-        assert!(storage.day(start.date_naive()).unwrap().work_times()[0].is_running());
+        assert!(
+            storage
+                .day(start.date_naive())
+                .unwrap()
+                .unwrap()
+                .work_times()[0]
+                .is_running()
+        );
         assert!(
             storage
                 .day(start.date_naive().succ_opt().unwrap())
+                .unwrap()
                 .is_none()
         );
         assert_eq!(
-            storage.day(later.date_naive()).unwrap().work_times().len(),
+            storage
+                .day(later.date_naive())
+                .unwrap()
+                .unwrap()
+                .work_times()
+                .len(),
             1
         );
     }
@@ -531,11 +565,17 @@ mod tests {
             storage
                 .day(midnight.date_naive())
                 .unwrap()
+                .unwrap()
                 .work_times()
                 .is_empty()
         );
         assert_eq!(
-            storage.day(start.date_naive()).unwrap().work_times()[0].duration(),
+            storage
+                .day(start.date_naive())
+                .unwrap()
+                .unwrap()
+                .work_times()[0]
+                .duration(),
             Duration::minutes(1)
         );
     }
@@ -559,9 +599,12 @@ mod tests {
             .unwrap();
         vm.follow_clock(&mut storage, clock(now)).unwrap();
         vm.follow_clock(&mut storage, clock(now)).unwrap();
-        let first = &storage.day(start.date_naive()).unwrap().work_times()[0];
-        let middle = &storage.day(midnight.date_naive()).unwrap().work_times()[0];
-        let current = storage.day(next.date_naive()).unwrap().work_times();
+        let first_day = storage.day(start.date_naive()).unwrap().unwrap();
+        let first = &first_day.work_times()[0];
+        let middle_day = storage.day(midnight.date_naive()).unwrap().unwrap();
+        let middle = &middle_day.work_times()[0];
+        let current_day = storage.day(next.date_naive()).unwrap().unwrap();
+        let current = current_day.work_times();
         for period in [first, middle, &current[0]] {
             assert_eq!(period.task_id(), Some(TaskId(1)));
             assert_eq!(
@@ -581,7 +624,12 @@ mod tests {
         assert_eq!(vm.elapsed(), Some(now - start));
         vm.toggle_timer(&mut storage, None, clock(now)).unwrap();
         assert_eq!(
-            storage.day(next.date_naive()).unwrap().work_times()[0].duration(),
+            storage
+                .day(next.date_naive())
+                .unwrap()
+                .unwrap()
+                .work_times()[0]
+                .duration(),
             Duration::minutes(3)
         );
     }

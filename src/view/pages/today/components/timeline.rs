@@ -27,7 +27,7 @@ const READOUT_TOP: f32 = 8.0;
 pub struct Timeline;
 
 impl Timeline {
-    pub fn render(vm: &TimelineViewModel, entries: &[TimelineEntry<'_>]) -> El {
+    pub fn render(vm: &TimelineViewModel, entries: &[TimelineEntry]) -> El {
         el().key("timeline-viewport")
             .w_full()
             .h(HEIGHT)
@@ -78,7 +78,7 @@ impl Timeline {
         true
     }
 
-    fn render_work_times(vm: &TimelineViewModel, entries: &[TimelineEntry<'_>]) -> El {
+    fn render_work_times(vm: &TimelineViewModel, entries: &[TimelineEntry]) -> El {
         const TRACK_HEIGHT: f32 = 12.0;
         let mut bars = Shape::with_capacity(entries.len());
         let width = vm.viewport_width - 2.0 * SCALE_PADDING;

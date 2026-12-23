@@ -87,7 +87,7 @@ fn idle_today_wakes_at_local_midnight_even_after_timer_cancellation() {
     rt.update(|s, tx| {
         assert!(poll_at(s, now, tx));
         assert!(!poll_at(s, now, tx));
-        assert!(s.storage.day(midnight.date_naive()).is_none());
+        assert!(s.storage.day(midnight.date_naive()).unwrap().is_none());
     });
     rt.frame(0.);
     let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();

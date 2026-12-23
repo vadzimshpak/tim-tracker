@@ -14,17 +14,17 @@ impl ProjectLevel {
     pub fn add(self, storage: &mut dyn Storage) -> StorageResult<()> {
         match self {
             Self::Workspaces => {
-                let items = storage.workspaces();
+                let items = storage.workspaces()?;
                 let title = next_title("Workspace", items.iter().map(|w| w.title.as_str()));
                 storage.create_workspace(&title)?;
             }
             Self::Projects(id) => {
-                let items = storage.projects_by_workspace(id);
+                let items = storage.projects_by_workspace(id)?;
                 let title = next_title("Project", items.iter().map(|p| p.title.as_str()));
                 storage.create_project(id, &title)?;
             }
             Self::Tasks(id) | Self::Archive(id) => {
-                let items = storage.tasks_by_project(id);
+                let items = storage.tasks_by_project(id)?;
                 let title = next_title("Task", items.iter().map(|t| t.title.as_str()));
                 storage.create_task(id, &title)?;
             }
@@ -67,17 +67,17 @@ mod tests {
             ProjectLevel::Workspaces.add(&mut storage).unwrap();
             let workspace = WorkspaceId(n);
             ProjectLevel::Projects(workspace).add(&mut storage).unwrap();
-            let project = storage.project(ProjectId(n)).unwrap();
+            let project = storage.project(ProjectId(n)).unwrap().unwrap();
             assert_eq!(project.workspace_id, workspace);
             assert_eq!(project.title, "Project 1");
             ProjectLevel::Tasks(ProjectId(n)).add(&mut storage).unwrap();
-            let tasks = storage.tasks_by_workspace(workspace);
+            let tasks = storage.tasks_by_workspace(workspace).unwrap();
             assert_eq!(tasks.len(), 1);
             assert_eq!(tasks[0].title, "Task 1");
         }
         let level = ProjectLevel::Tasks(ProjectId(1));
         level.add(&mut storage).unwrap();
-        assert_eq!(storage.task(TaskId(3)).unwrap().title, "Task 2");
-        assert_eq!(storage.workspaces().len(), 2);
+        assert_eq!(storage.task(TaskId(3)).unwrap().unwrap().title, "Task 2");
+        assert_eq!(storage.workspaces().unwrap().len(), 2);
     }
 }

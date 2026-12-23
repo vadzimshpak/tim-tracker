@@ -104,10 +104,11 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     assert!(rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_some());
     assert!(rt.presented("period-1").is_some());
-    let active = &rt.state.storage.today().unwrap().work_times()[0];
+    let active_day = rt.state.storage.today().unwrap().unwrap();
+    let active = &active_day.work_times()[0];
     assert!(active.is_running());
     assert_eq!(active.task_id(), None);
-    assert!(rt.state.storage.workspaces().is_empty());
+    assert!(rt.state.storage.workspaces().unwrap().is_empty());
     let selected = rt.state.today.timeline.selected_minute();
     let wheel = WheelEvent::new(0., 48.)
         .at(left + width / 2., top + 60.)
@@ -123,7 +124,8 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     rt.frame(0.2);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_none());
-    let periods = rt.state.storage.today().unwrap().work_times();
+    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods = periods_day.work_times();
     assert!(
         periods
             .iter()
@@ -205,7 +207,8 @@ fn space_toggles_once_per_press_on_today() {
     rt.key(space());
     rt.frame(0.6);
     assert!(!rt.state.today.is_timer_running());
-    let periods = rt.state.storage.today().unwrap().work_times();
+    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods = periods_day.work_times();
     assert!(
         periods
             .iter()
@@ -227,11 +230,14 @@ fn long_period_labels_leave_room_for_centered_timers() {
             let duration = Duration::seconds(*seconds);
             TimelineEntries::render(&[TimelineEntry {
                 id: crate::model::worktime::WorkTimeId(1),
-                parents: Some([
-                    "Workspace with a very long name",
-                    "Project with a very long name",
-                ]),
-                title: "A task with a title that cannot fit in the available space",
+                parents: Some(
+                    [
+                        "Workspace with a very long name",
+                        "Project with a very long name",
+                    ]
+                    .map(String::from),
+                ),
+                title: "A task with a title that cannot fit in the available space".into(),
                 start,
                 end: start + duration,
                 running: true,

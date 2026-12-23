@@ -7,7 +7,10 @@ use rune_kit::Kit;
 
 pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
     let now = vm.last_tick().unwrap_or_else(chrono::Local::now);
-    let entries: Vec<_> = vm.entries.entries_at(storage, now).collect();
+    let entries = match vm.entries.entries_at(storage, now) {
+        Ok(items) => items,
+        Err(error) => return rune::text(error.to_string()),
+    };
     col()
         .w_full()
         .h_full()

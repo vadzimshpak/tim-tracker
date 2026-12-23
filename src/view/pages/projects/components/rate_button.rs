@@ -25,7 +25,10 @@ pub(super) fn render(item: ItemId, params: &WorkspaceParams, k: &Kit) -> El {
         .hover(hourly_rate::color().alpha(0.16))
         .child(hourly_rate::render(value, k).truncate_fade())
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.rate = RateDraft::open(s.storage.as_ref(), item);
+            match RateDraft::open(s.storage.as_ref(), item) {
+                Ok(draft) => s.rate = Some(draft),
+                Err(error) => s.report_storage_error(&error),
+            }
             tx.instant();
         })
 }

@@ -47,23 +47,32 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
 }
 
 fn workspaces(s: &State, k: &Kit) -> El {
-    let mut spaces = s.storage.workspaces();
+    let mut spaces = match s.storage.workspaces() {
+        Ok(data) => data,
+        Err(e) => return text(e.to_string()),
+    };
     spaces.sort_unstable_by_key(|w| w.id.0);
     let cards = spaces
-        .into_iter()
+        .iter()
         .map(|w| workspace_card::render(w, s.rename.as_ref(), k));
     grid(cards, "workspace", k)
 }
 
 fn projects(s: &State, id: WorkspaceId, k: &Kit) -> El {
-    let mut projects = s.storage.projects_by_workspace(id);
+    let mut projects = match s.storage.projects_by_workspace(id) {
+        Ok(data) => data,
+        Err(e) => return text(e.to_string()),
+    };
     projects.sort_unstable_by_key(|p| p.id.0);
-    let cards = projects.into_iter().map(|p| project_card::render(p, s, k));
+    let cards = projects.iter().map(|p| project_card::render(p, s, k));
     grid(cards, "project", k)
 }
 
 fn tasks(s: &State, id: ProjectId, archived: bool, k: &Kit) -> El {
-    let mut tasks = s.storage.tasks_by_project(id);
+    let mut tasks = match s.storage.tasks_by_project(id) {
+        Ok(data) => data,
+        Err(e) => return text(e.to_string()),
+    };
     tasks.retain(|task| task.completed == archived);
     if archived && tasks.is_empty() {
         return text("No completed tasks yet")
@@ -71,7 +80,7 @@ fn tasks(s: &State, id: ProjectId, archived: bool, k: &Kit) -> El {
             .color(k.c.text_muted);
     }
     tasks.sort_unstable_by_key(|t| t.id.0);
-    let rows = tasks.into_iter().map(|task| task_row::render(task, s, k));
+    let rows = tasks.iter().map(|task| task_row::render(task, s, k));
     col()
         .w_full()
         .gap(8.)

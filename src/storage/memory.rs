@@ -37,44 +37,51 @@ impl Storage for MemoryStorage {
         Self::default()
     }
 
-    fn workspace(&self, id: WorkspaceId) -> Option<&Workspace> {
-        self.workspaces.get(&id)
+    fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>> {
+        Ok(self.workspaces.get(&id).cloned())
     }
 
-    fn project(&self, id: ProjectId) -> Option<&Project> {
-        self.projects.get(&id)
+    fn project(&self, id: ProjectId) -> StorageResult<Option<Project>> {
+        Ok(self.projects.get(&id).cloned())
     }
 
-    fn task(&self, id: TaskId) -> Option<&Task> {
-        self.tasks.get(&id)
+    fn task(&self, id: TaskId) -> StorageResult<Option<Task>> {
+        Ok(self.tasks.get(&id).cloned())
     }
 
-    fn workspaces(&self) -> Vec<&Workspace> {
-        self.workspaces.values().collect()
+    fn workspaces(&self) -> StorageResult<Vec<Workspace>> {
+        Ok(self.workspaces.values().cloned().collect())
     }
 
-    fn projects_by_workspace(&self, id: WorkspaceId) -> Vec<&Project> {
-        self.projects
+    fn projects_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Project>> {
+        Ok(self
+            .projects
             .values()
             .filter(|project| project.workspace_id == id)
-            .collect()
+            .cloned()
+            .collect())
     }
 
-    fn tasks_by_project(&self, id: ProjectId) -> Vec<&Task> {
-        self.tasks
+    fn tasks_by_project(&self, id: ProjectId) -> StorageResult<Vec<Task>> {
+        Ok(self
+            .tasks
             .values()
             .filter(|task| task.project_id == id)
-            .collect()
+            .cloned()
+            .collect())
     }
 
-    fn tasks_by_workspace(&self, id: WorkspaceId) -> Vec<&Task> {
-        self.tasks
+    fn tasks_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Task>> {
+        Ok(self
+            .tasks
             .values()
             .filter(|task| {
-                self.project(task.project_id)
+                self.projects
+                    .get(&task.project_id)
                     .is_some_and(|project| project.workspace_id == id)
             })
-            .collect()
+            .cloned()
+            .collect())
     }
 
     fn set_params(
@@ -206,8 +213,8 @@ impl Storage for MemoryStorage {
         allocate(&mut self.last_period).map(WorkTimeId)
     }
 
-    fn day(&self, date: NaiveDate) -> Option<&WorkDay> {
-        self.days.get(&date)
+    fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>> {
+        Ok(self.days.get(&date).cloned())
     }
 
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
@@ -284,16 +291,18 @@ mod tests {
         assert_eq!(store.create_task(PROJECT, "First").unwrap(), FIRST);
         assert_eq!(store.create_task(sibling, "Second").unwrap(), SECOND);
         store.create_task(outside, "Outside").unwrap();
-        let workspaces: HashSet<_> = store.workspaces().iter().map(|w| w.id).collect();
+        let workspaces: HashSet<_> = store.workspaces().unwrap().iter().map(|w| w.id).collect();
         assert_eq!(workspaces, HashSet::from([WORKSPACE, other]));
         let projects: HashSet<_> = store
             .projects_by_workspace(WORKSPACE)
+            .unwrap()
             .iter()
             .map(|p| p.id)
             .collect();
         assert_eq!(projects, HashSet::from([PROJECT, sibling]));
         let tasks: HashSet<_> = store
             .tasks_by_workspace(WORKSPACE)
+            .unwrap()
             .iter()
             .map(|t| t.id)
             .collect();
@@ -301,6 +310,7 @@ mod tests {
         assert!(
             store
                 .tasks_by_project(PROJECT)
+                .unwrap()
                 .iter()
                 .map(|t| t.id)
                 .eq([FIRST])
@@ -316,13 +326,22 @@ mod tests {
             .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
             .unwrap();
         storage.complete_task(FIRST).unwrap();
-        let period = &storage.today().unwrap().work_times()[0];
-        let archived = period.task_id().and_then(|id| storage.task(id)).unwrap();
+        let period_day = storage.today().unwrap().unwrap();
+        let period = &period_day.work_times()[0];
+        let archived = period
+            .task_id()
+            .and_then(|id| storage.task(id).unwrap())
+            .unwrap();
         assert!(archived.completed);
         assert_eq!(archived.title, "Review");
         assert_eq!(archived.project_id, PROJECT);
         assert_eq!(
-            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            storage
+                .task_params(FIRST)
+                .unwrap()
+                .unwrap()
+                .hourly_rate
+                .amount(),
             rust_decimal::Decimal::from(10)
         );
         assert_eq!(
@@ -334,10 +353,10 @@ mod tests {
     #[test]
     fn collection_queries_return_empty_lists_for_missing_parents() {
         let storage = MemoryStorage::new();
-        assert!(storage.workspaces().is_empty());
-        assert!(storage.projects_by_workspace(WORKSPACE).is_empty());
-        assert!(storage.tasks_by_workspace(WORKSPACE).is_empty());
-        assert!(storage.tasks_by_project(PROJECT).is_empty());
+        assert!(storage.workspaces().unwrap().is_empty());
+        assert!(storage.projects_by_workspace(WORKSPACE).unwrap().is_empty());
+        assert!(storage.tasks_by_workspace(WORKSPACE).unwrap().is_empty());
+        assert!(storage.tasks_by_project(PROJECT).unwrap().is_empty());
     }
 
     #[test]
@@ -355,19 +374,19 @@ mod tests {
         storage
             .set_params(project, ParamOverride::Custom(base))
             .unwrap();
-        assert_eq!(storage.task_params(FIRST), Some(&custom));
+        assert_eq!(storage.task_params(FIRST).unwrap(), Some(custom));
         storage.set_params(task, ParamOverride::Inherit).unwrap();
-        assert_eq!(storage.task_params(FIRST), Some(&base));
+        assert_eq!(storage.task_params(FIRST).unwrap(), Some(base));
         storage.set_params(project, ParamOverride::Inherit).unwrap();
         storage
             .set_params(workspace, ParamOverride::Custom(custom))
             .unwrap();
-        assert_eq!(storage.task_params(FIRST), Some(&custom));
+        assert_eq!(storage.task_params(FIRST).unwrap(), Some(custom));
         assert_eq!(
             storage.set_params(workspace, ParamOverride::Inherit),
             Err(StorageError::WorkspaceCannotInherit)
         );
-        assert_eq!(storage.task_params(FIRST), Some(&custom));
+        assert_eq!(storage.task_params(FIRST).unwrap(), Some(custom));
     }
 
     #[test]
@@ -376,7 +395,12 @@ mod tests {
         let store: &mut dyn Storage = &mut storage;
         store.create_task(PROJECT, "First").unwrap();
         assert_eq!(
-            store.task_params(FIRST).unwrap().hourly_rate.amount(),
+            store
+                .task_params(FIRST)
+                .unwrap()
+                .unwrap()
+                .hourly_rate
+                .amount(),
             rust_decimal::Decimal::from(10)
         );
         store
@@ -386,7 +410,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            store.task_params(FIRST).unwrap().hourly_rate.amount(),
+            store
+                .task_params(FIRST)
+                .unwrap()
+                .unwrap()
+                .hourly_rate
+                .amount(),
             rust_decimal::Decimal::from(15)
         );
     }
@@ -408,12 +437,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            storage
+                .task_params(FIRST)
+                .unwrap()
+                .unwrap()
+                .hourly_rate
+                .amount(),
             rust_decimal::Decimal::from(0)
         );
         assert_eq!(
             storage
                 .project_params(PROJECT)
+                .unwrap()
                 .unwrap()
                 .hourly_rate
                 .amount(),
@@ -424,7 +459,12 @@ mod tests {
             .set_params(ItemId::Task(FIRST), ParamOverride::Inherit)
             .unwrap();
         assert_eq!(
-            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            storage
+                .task_params(FIRST)
+                .unwrap()
+                .unwrap()
+                .hourly_rate
+                .amount(),
             rust_decimal::Decimal::from(20)
         );
     }
@@ -432,8 +472,8 @@ mod tests {
     #[test]
     fn unknown_entities_have_no_effective_params() {
         let storage = MemoryStorage::new();
-        assert!(storage.project_params(PROJECT).is_none());
-        assert!(storage.task_params(FIRST).is_none());
+        assert!(storage.project_params(PROJECT).unwrap().is_none());
+        assert!(storage.task_params(FIRST).unwrap().is_none());
     }
 
     #[test]
@@ -447,8 +487,8 @@ mod tests {
             storage.create_task(PROJECT, "First"),
             Err(StorageError::MissingProject(PROJECT))
         );
-        assert!(storage.project(PROJECT).is_none());
-        assert!(storage.task(FIRST).is_none());
+        assert!(storage.project(PROJECT).unwrap().is_none());
+        assert!(storage.task(FIRST).unwrap().is_none());
     }
 
     #[test]
@@ -460,13 +500,25 @@ mod tests {
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
+                .unwrap()
+                .into_iter()
                 .map(|entry| (entry.parents, entry.title))
-                .eq([(Some(["Test", "Project"]), "Renamed"); 2])
+                .eq(std::iter::repeat_n(
+                    (
+                        Some(["Test", "Project"].map(String::from)),
+                        "Renamed".to_owned()
+                    ),
+                    2
+                ))
         );
-        let task = storage.task(FIRST).unwrap();
-        let project = storage.project(task.project_id).unwrap();
+        let task = storage.task(FIRST).unwrap().unwrap();
+        let project = storage.project(task.project_id).unwrap().unwrap();
         assert_eq!(
-            storage.workspace(project.workspace_id).unwrap().title,
+            storage
+                .workspace(project.workspace_id)
+                .unwrap()
+                .unwrap()
+                .title,
             "Test"
         );
     }
@@ -481,6 +533,8 @@ mod tests {
         assert!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
+                .unwrap()
+                .into_iter()
                 .map(|entry| entry.title)
                 .eq(["Unknown task"])
         );
@@ -489,11 +543,12 @@ mod tests {
     #[test]
     fn reading_today_does_not_create_a_day() {
         let storage = MemoryStorage::new();
-        assert!(storage.today().is_none());
+        assert!(storage.today().unwrap().is_none());
         assert_eq!(
             TimelineEntriesViewModel
                 .entries_at(&storage, Local::now())
-                .count(),
+                .unwrap()
+                .len(),
             0
         );
         assert!(storage.days.is_empty());
@@ -539,14 +594,16 @@ mod tests {
                 yesterday_noon,
             ))
             .unwrap();
-        assert!(storage.today().is_none());
+        assert!(storage.today().unwrap().is_none());
 
         let store: &mut dyn Storage = &mut storage;
         add_two_periods(store.today_mut(), FIRST, SECOND);
-        assert_eq!(store.today().unwrap().date(), today);
+        assert_eq!(store.today().unwrap().unwrap().date(), today);
         assert!(
             TimelineEntriesViewModel
                 .entries_at(store, Local::now())
+                .unwrap()
+                .into_iter()
                 .map(|entry| entry.title)
                 .eq(["First", "Second"])
         );

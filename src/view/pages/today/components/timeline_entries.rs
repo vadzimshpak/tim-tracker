@@ -18,7 +18,7 @@ impl TimelineEntries {
         tx.scroll_to_bottom_instant(Self::VIEWPORT);
     }
 
-    pub fn render(entries: &[TimelineEntry<'_>]) -> El {
+    pub fn render(entries: &[TimelineEntry]) -> El {
         col()
             .w_full()
             .h_full()
@@ -31,7 +31,7 @@ impl TimelineEntries {
             .child(Self::render_periods(entries))
     }
 
-    fn render_periods(entries: &[TimelineEntry<'_>]) -> El {
+    fn render_periods(entries: &[TimelineEntry]) -> El {
         col()
             .key(Self::VIEWPORT)
             .w_full()
@@ -46,7 +46,7 @@ impl TimelineEntries {
         el().w(1.).h(30.).fill(accent.alpha(0.32))
     }
 
-    fn render_total(entries: &[TimelineEntry<'_>]) -> El {
+    fn render_total(entries: &[TimelineEntry]) -> El {
         let accent = hourly_rate::color();
         let amounts = daily_totals(entries).into_iter().map(|amount| {
             TimeDisplay::render(format_amount(amount), accent)
@@ -86,7 +86,7 @@ impl TimelineEntries {
             )
     }
 
-    fn render_row(entry: &TimelineEntry<'_>) -> El {
+    fn render_row(entry: &TimelineEntry) -> El {
         let accent = period_color(entry.running);
         let opacity = if entry.running { 0.26 } else { 0.18 };
         el().key(format!("period-{}", entry.id.0))
@@ -102,13 +102,13 @@ impl TimelineEntries {
         text(value.clone()).help(value).w_full().truncate_fade()
     }
 
-    fn render_path(entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_path(entry: &TimelineEntry, color: Color) -> El {
         col()
             .grow(1.0)
             .min_w(0.0)
             .clip_soft(0.)
             .gap(4.0)
-            .children(entry.parents.map(|[workspace, project]| {
+            .children(entry.parents.as_ref().map(|[workspace, project]| {
                 Self::path_line(format!("{workspace} › {project}"))
                     .key(format!("period-path-{}", entry.id.0))
                     .font(TextStyle::new(12., 400.))
@@ -122,7 +122,7 @@ impl TimelineEntries {
             )
     }
 
-    fn render_amounts(entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_amounts(entry: &TimelineEntry, color: Color) -> El {
         let rate = hourly_rate::label(entry.hourly_rate.unwrap_or(Money::ZERO_USD));
         let earned = format_amount(entry.earnings);
         col()
@@ -144,7 +144,7 @@ impl TimelineEntries {
             )
     }
 
-    fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
+    fn render_content(entry: &TimelineEntry, accent: Color) -> El {
         let color = Color::srgb(0xE8EAED);
         row()
             .w_full()
@@ -160,7 +160,7 @@ impl TimelineEntries {
             .child(Self::render_amounts(entry, color))
     }
 
-    fn render_time(entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_time(entry: &TimelineEntry, color: Color) -> El {
         let range = format!(
             "{} \u{2013} {}",
             entry.start.format("%H:%M:%S"),

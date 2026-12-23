@@ -86,7 +86,7 @@ impl State {
         id: TaskId,
         now: ClockReading,
     ) -> Result<(), TimerError> {
-        if self.today.running_task(self.storage.as_ref()) == Some(id) {
+        if self.today.running_task() == Some(id) {
             self.stop_timer(now)?;
         }
         let result = self.storage.complete_task(id).map_err(TimerError::Storage);

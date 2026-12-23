@@ -40,11 +40,10 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
         .border(1., border)
         .child(icon(glyph, 16.).color(color))
         .child(title.render(k.ty.body, k).grow(1.).min_w(0.))
-        .children(
-            s.storage
-                .task_params(task.id)
-                .map(|p| rate_button::render(item, p, k)),
-        )
+        .children(match s.storage.task_params(task.id) {
+            Ok(rate) => rate.map(|p| rate_button::render(item, &p, k)),
+            Err(e) => Some(rune::text(e.to_string())),
+        })
         .children(title.button(k))
         .children((!title.is_editing()).then(|| complete_button(id, k)));
     if title.is_editing() {

@@ -47,36 +47,46 @@ pub trait Storage {
     where
         Self: Sized;
 
-    fn workspace(&self, id: WorkspaceId) -> Option<&Workspace>;
-    fn project(&self, id: ProjectId) -> Option<&Project>;
-    fn task(&self, id: TaskId) -> Option<&Task>;
+    fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>>;
+    fn project(&self, id: ProjectId) -> StorageResult<Option<Project>>;
+    fn task(&self, id: TaskId) -> StorageResult<Option<Task>>;
 
-    fn task_path(&self, id: TaskId) -> Option<[&str; 3]> {
-        let task = self.task(id)?;
-        let project = self.project(task.project_id)?;
-        let workspace = self.workspace(project.workspace_id)?;
-        Some([&workspace.title, &project.title, &task.title])
+    fn task_path(&self, id: TaskId) -> StorageResult<Option<[String; 3]>> {
+        let Some(task) = self.task(id)? else {
+            return Ok(None);
+        };
+        let project = self
+            .project(task.project_id)?
+            .ok_or(StorageError::MissingProject(task.project_id))?;
+        let workspace = self
+            .workspace(project.workspace_id)?
+            .ok_or(StorageError::MissingWorkspace(project.workspace_id))?;
+        Ok(Some([workspace.title, project.title, task.title]))
     }
 
     // Collection order is unspecified. Unknown parents yield empty collections.
-    fn workspaces(&self) -> Vec<&Workspace>;
-    fn projects_by_workspace(&self, id: WorkspaceId) -> Vec<&Project>;
-    fn tasks_by_project(&self, id: ProjectId) -> Vec<&Task>;
-    fn tasks_by_workspace(&self, id: WorkspaceId) -> Vec<&Task>;
+    fn workspaces(&self) -> StorageResult<Vec<Workspace>>;
+    fn projects_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Project>>;
+    fn tasks_by_project(&self, id: ProjectId) -> StorageResult<Vec<Task>>;
+    fn tasks_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Task>>;
 
     /// Resolve on read so inherited settings follow changes to the workspace.
-    fn project_params(&self, id: ProjectId) -> Option<&WorkspaceParams> {
-        let project = self.project(id)?;
-        match &project.params {
-            ParamOverride::Custom(params) => Some(params),
-            ParamOverride::Inherit => Some(&self.workspace(project.workspace_id)?.params),
+    fn project_params(&self, id: ProjectId) -> StorageResult<Option<WorkspaceParams>> {
+        let Some(project) = self.project(id)? else {
+            return Ok(None);
+        };
+        match project.params {
+            ParamOverride::Custom(params) => Ok(Some(params)),
+            ParamOverride::Inherit => Ok(self.workspace(project.workspace_id)?.map(|w| w.params)),
         }
     }
 
-    fn task_params(&self, id: TaskId) -> Option<&WorkspaceParams> {
-        let task = self.task(id)?;
-        match &task.params {
-            ParamOverride::Custom(params) => Some(params),
+    fn task_params(&self, id: TaskId) -> StorageResult<Option<WorkspaceParams>> {
+        let Some(task) = self.task(id)? else {
+            return Ok(None);
+        };
+        match task.params {
+            ParamOverride::Custom(params) => Ok(Some(params)),
             ParamOverride::Inherit => self.project_params(task.project_id),
         }
     }
@@ -100,10 +110,10 @@ pub trait Storage {
 
     fn next_work_time_id(&mut self) -> StorageResult<WorkTimeId>;
 
-    fn day(&self, date: NaiveDate) -> Option<&WorkDay>;
+    fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>>;
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;
 
-    fn today(&self) -> Option<&WorkDay> {
+    fn today(&self) -> StorageResult<Option<WorkDay>> {
         self.day(Local::now().date_naive())
     }
 
