@@ -2,7 +2,10 @@ use crate::core::storage::{StorageError, StorageResult};
 use rusqlite::Connection;
 
 // The one-based position is the persisted user_version. Append new migrations in order.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/001_initial.sql"),
+    include_str!("migrations/002_timezone.sql"),
+];
 
 pub(super) fn apply(db: &mut Connection) -> StorageResult<()> {
     let tx = db.transaction()?;
@@ -59,4 +62,25 @@ fn failed_migration_rolls_back_schema_and_version() {
         )
         .unwrap();
     assert_eq!(workspaces, 0);
+}
+
+#[test]
+fn timezone_upgrade_keeps_legacy_days_and_periods() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(MIGRATIONS[0]).unwrap();
+    db.execute_batch("PRAGMA user_version=1;
+        INSERT INTO workdays(day) VALUES('2026-02-01');
+        INSERT INTO periods(day,started,confirmed) VALUES('2026-02-01','2026-02-01T10:00:00Z','2026-02-01T10:15:00Z');").unwrap();
+    apply(&mut db).unwrap();
+    let row: (String, Option<String>, String) = db
+        .query_row(
+            "SELECT day,timezone,confirmed FROM workdays JOIN periods USING(day)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        row,
+        ("2026-02-01".into(), None, "2026-02-01T10:15:00Z".into())
+    );
 }

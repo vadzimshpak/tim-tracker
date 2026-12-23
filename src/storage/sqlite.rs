@@ -14,6 +14,8 @@ use std::time::Duration;
 pub struct SqliteStorage {
     db: Connection,
     pub(crate) recovered_timer: bool,
+    #[allow(dead_code)]
+    settings: crate::model::Settings,
 }
 
 impl From<rusqlite::Error> for StorageError {
@@ -39,6 +41,7 @@ impl SqliteStorage {
         Ok(Self {
             db,
             recovered_timer,
+            settings: Default::default(),
         })
     }
 }
