@@ -1,0 +1,83 @@
+use super::periods;
+use crate::core::storage::{
+    StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
+};
+use rusqlite::{Connection, params};
+
+pub(super) fn work_times(
+    db: &Connection,
+    filter: WorkTimeFilter,
+) -> StorageResult<Vec<WorkTimeRecord>> {
+    if filter.from > filter.to {
+        return Err(StorageError::InvalidDateRange);
+    }
+    let (condition, id) = match filter.scope {
+        WorkTimeScope::All => ("1", None),
+        WorkTimeScope::Workspace(id) => ("w.id=?3", Some(id.0)),
+        WorkTimeScope::Project(id) => ("p.id=?3", Some(id.0)),
+        WorkTimeScope::Task(id) => ("e.task_id=?3", Some(id.0)),
+        WorkTimeScope::Unassigned => ("e.task_id IS NULL", None),
+    };
+    let sql = format!(
+        "SELECT e.*,w.title AS workspace,p.title AS project,t.title AS task
+        FROM periods e
+        LEFT JOIN tasks t ON e.task_id=t.id
+        LEFT JOIN projects p ON t.project_id=p.id
+        LEFT JOIN workspaces w ON p.workspace_id=w.id
+        WHERE e.day BETWEEN ?1 AND ?2 AND {condition}
+        ORDER BY e.day,e.started"
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let from = filter.from.to_string();
+    let to = filter.to.to_string();
+    let mut rows = match id {
+        Some(id) => statement.query(params![from, to, id])?,
+        None => statement.query([from, to])?,
+    };
+    let mut records = Vec::new();
+    while let Some(row) = rows.next()? {
+        let period = periods::decode(row)?;
+        let path = if period.task_id().is_some() {
+            Some([row.get("workspace")?, row.get("project")?, row.get("task")?])
+        } else {
+            None
+        };
+        records.push(WorkTimeRecord { period, path });
+    }
+    Ok(records)
+}
+
+#[test]
+fn filtered_periods_provide_exact_earnings_for_daily_totals() {
+    use super::catalog;
+    use crate::model::money::{Currency, Money};
+    use crate::model::worktime::TaskSnapshot;
+    use chrono::{Duration, Local};
+    let store = super::SqliteStorage::open(":memory:").unwrap();
+    let db = &store.db;
+    let w = catalog::create_workspace(db, "W").unwrap();
+    let p = catalog::create_project(db, w, "P").unwrap();
+    let t = catalog::create_task(db, p, "T").unwrap();
+    let at = crate::core::calendar::start_of_day(Local::now().date_naive()).unwrap();
+    let task = TaskSnapshot {
+        id: t,
+        hourly_rate: Money::from_cents(2000, Currency::Eur),
+    };
+    let id = periods::start(db, Some(task), at).unwrap();
+    let end = at + Duration::seconds(32);
+    periods::update(db, id, end.date_naive(), Some(end)).unwrap();
+    periods::start(db, None, end).unwrap();
+    let rows = work_times(
+        db,
+        WorkTimeFilter {
+            scope: WorkTimeScope::Workspace(w),
+            ..WorkTimeFilter::day(at.date_naive())
+        },
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].period.earnings_at(end.to_utc()),
+        Money::from_cents(18, Currency::Eur)
+    );
+}
