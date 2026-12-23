@@ -201,7 +201,7 @@ fn space_toggles_once_per_press_on_today() {
 }
 
 #[test]
-fn period_times_stay_centered_as_seconds_change() {
+fn long_period_labels_leave_room_for_centered_timers() {
     use super::components::timeline_entries::TimelineEntries;
     use crate::viewmodel::today::TimelineEntry;
     use chrono::{Duration, NaiveTime};
@@ -213,8 +213,11 @@ fn period_times_stay_centered_as_seconds_change() {
             let start = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
             let duration = Duration::seconds(*seconds);
             TimelineEntries::render(&[TimelineEntry {
-                parents: Some(["Workspace 1", "Project 1"]),
-                title: "Task 1",
+                parents: Some([
+                    "Workspace with a very long name",
+                    "Project with a very long name",
+                ]),
+                title: "A task with a title that cannot fit in the available space",
                 start,
                 end: start + duration,
                 running: true,
@@ -223,7 +226,7 @@ fn period_times_stay_centered_as_seconds_change() {
                 earnings: 0.,
             }])
         },
-        (580., 320.),
+        (440., 320.),
         Env::new(true, 1.),
     );
     rt.frame(0.);
@@ -231,10 +234,17 @@ fn period_times_stay_centered_as_seconds_change() {
     assert!(height > 0.);
     assert!(top + height <= rt.presented("period-0").unwrap().0[1]);
     let [x, _, width, _] = rt.presented("total-today-USD").unwrap().0;
-    assert!(width > 0. && x + width <= 580.);
+    assert!(width > 0. && x + width <= 440.);
     let total_time = rt.presented("total-today-duration").unwrap().0;
     assert!(total_time[2] > 0. && total_time[0] + total_time[2] < x);
     let range = rt.presented("period-range-0").unwrap().0;
+    for key in ["period-path-0", "period-title-0"] {
+        let [left, _, width, _] = rt.presented(key).unwrap().0;
+        assert!(
+            width > 0. && left + width < range[0],
+            "{key} overlaps the time range"
+        );
+    }
     let duration = rt.presented("period-duration-0").unwrap().0;
     assert!(range[1] + range[3] <= duration[1]);
     let center = |rect: [f32; 4]| rect[0] + rect[2] / 2.;

@@ -103,23 +103,25 @@ impl TimelineEntries {
             .child(Self::render_content(index, entry, accent))
     }
 
-    fn render_path(entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn path_line(value: String) -> El {
+        text(value.clone()).help(value).w_full().truncate_fade()
+    }
+
+    fn render_path(index: usize, entry: &TimelineEntry<'_>, color: Color) -> El {
         col()
             .grow(1.0)
             .min_w(0.0)
+            .clip_soft(0.)
             .gap(4.0)
             .children(entry.parents.map(|[workspace, project]| {
-                let path = format!("{workspace} › {project}");
-                text(path.clone())
-                    .help(path)
-                    .elide_middle()
+                Self::path_line(format!("{workspace} › {project}"))
+                    .key(format!("period-path-{index}"))
                     .font(TextStyle::new(12., 400.))
                     .color(color.alpha(0.76))
             }))
             .child(
-                text(entry.title.to_owned())
-                    .help(entry.title.to_owned())
-                    .truncate_fade()
+                Self::path_line(entry.title.to_owned())
+                    .key(format!("period-title-{index}"))
                     .font(TextStyle::new(14., 500.))
                     .color(color),
             )
@@ -157,7 +159,7 @@ impl TimelineEntries {
             .py(9.0)
             .items_center()
             .gap(16.0)
-            .child(Self::render_path(entry, color))
+            .child(Self::render_path(index, entry, color))
             .child(Self::render_time(index, entry, color))
             .child(Self::divider(accent))
             .child(Self::render_amounts(entry, color))
