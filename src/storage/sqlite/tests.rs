@@ -231,3 +231,31 @@ fn split_follows_working_midnight_in_a_zone_with_a_fractional_offset() {
     assert_eq!(after.work_times()[0].duration(), Duration::seconds(7));
     assert_eq!(after.work_times()[0].started_at(), midnight.to_utc());
 }
+
+#[test]
+fn pending_eastward_change_survives_restart_and_preserves_prior_days() {
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let now = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    store.change_timezone(chrono_tz::UTC, now).unwrap();
+    let old = store.settings().day(now).unwrap();
+    let at = now.with_timezone(&Local);
+    let id = store.start_work_time(None, at).unwrap();
+    store
+        .finish_work_time(id, at + Duration::minutes(2))
+        .unwrap();
+    store
+        .change_timezone(chrono_tz::Asia::Tokyo, now + Duration::hours(1))
+        .unwrap();
+    drop(store);
+    let store = dir.open();
+    assert_eq!(
+        store.settings().day(old.end - Duration::seconds(1)),
+        Some(old)
+    );
+    let next = store.settings().day(old.end).unwrap();
+    assert_eq!(next.zone, chrono_tz::Asia::Tokyo);
+    assert_eq!(next.start, old.end);
+    assert_eq!(next.end - next.start, Duration::hours(15));
+    assert_eq!(store.day(old.date).unwrap().unwrap().span, old);
+}

@@ -8,6 +8,17 @@ use chrono::{DateTime, Local, NaiveDate};
 use rusqlite::OptionalExtension;
 
 impl Storage for SqliteStorage {
+    fn change_timezone(
+        &mut self,
+        zone: chrono_tz::Tz,
+        now: DateTime<chrono::Utc>,
+    ) -> StorageResult<()> {
+        let settings = self.plan_timezone(zone, now)?;
+        super::settings::save(&mut self.db, settings)?;
+        self.settings = settings;
+        Ok(())
+    }
+
     fn settings(&self) -> crate::model::Settings {
         self.settings
     }

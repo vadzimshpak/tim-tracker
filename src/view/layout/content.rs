@@ -14,7 +14,7 @@ pub fn render(s: &State, k: &rune_kit::Kit, overlays: &mut Vec<El>) -> El {
         Page::Today => today::render(&s.today, k).key("page-today"),
         Page::Projects => projects::render(s, k, overlays).key("page-projects"),
         Page::Reports => reports::render().key("page-reports"),
-        Page::Settings => settings::render().key("page-settings"),
+        Page::Settings => settings::render(s, k, overlays).key("page-settings"),
     }
 }
 

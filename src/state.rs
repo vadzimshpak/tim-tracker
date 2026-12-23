@@ -20,6 +20,7 @@ pub struct State {
     pub(crate) notice: Option<Notice>,
     pub(crate) editors: ProjectEditors,
     pub(crate) navigation: NavigationState,
+    pub(crate) timezone_picker: rune_kit::ComboboxState,
     pub(crate) projects: ProjectsViewModel,
     pub(crate) today: TodayViewModel,
     storage: Box<dyn Storage>,
@@ -41,6 +42,12 @@ impl State {
         let mut state = Self::default();
         state.navigation.page = page;
         state
+    }
+
+    pub(crate) fn change_timezone(&mut self, zone: chrono_tz::Tz) {
+        if let Err(error) = self.storage.change_timezone(zone, chrono::Utc::now()) {
+            self.report_storage_error(&error);
+        }
     }
 
     pub(crate) fn settings(&self) -> crate::model::Settings {
@@ -74,6 +81,7 @@ impl State {
             selection: SelectionState::default(),
             notice: None,
             navigation: NavigationState::default(),
+            timezone_picker: Default::default(),
             editors: ProjectEditors::default(),
             projects: ProjectsViewModel::default(),
             today: TodayViewModel::default(),

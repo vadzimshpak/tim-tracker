@@ -212,6 +212,48 @@ fn short_unassigned_period_is_discarded_without_creating_projects(storage: &mut 
     assert!(storage.workspaces().unwrap().is_empty());
 }
 
+fn schedule_timezone_after_work_and_split_a_running_period_at_old_midnight(
+    storage: &mut dyn Storage,
+) {
+    use chrono_tz::{America::New_York, Asia::Tokyo, Europe::Berlin};
+    let now = noon().to_utc();
+    storage.change_timezone(Berlin, now).unwrap();
+    let old = storage.settings().day(now).unwrap();
+    assert_eq!(old.zone, Berlin);
+    let at = now.with_timezone(&Local);
+    let first = storage.start_work_time(None, at).unwrap();
+    assert_eq!(
+        storage.change_timezone(Tokyo, now),
+        Err(StorageError::TimerRunning)
+    );
+    storage
+        .finish_work_time(first, at + Duration::minutes(1))
+        .unwrap();
+    storage
+        .change_timezone(New_York, now + Duration::minutes(2))
+        .unwrap();
+    assert_eq!(
+        storage.settings().day(now + Duration::minutes(10)),
+        Some(old)
+    );
+    let boundary = old.end.with_timezone(&Local);
+    let id = storage
+        .start_work_time(None, boundary - Duration::seconds(30))
+        .unwrap();
+    let next = storage.checkpoint_work_time(id, boundary).unwrap();
+    storage
+        .finish_work_time(next, boundary + Duration::seconds(20))
+        .unwrap();
+    let previous = storage.day(old.date).unwrap().unwrap();
+    assert_eq!(previous.span, old);
+    assert_eq!(previous.work_times()[1].duration(), Duration::seconds(30));
+    let shifted = storage.day(old.date.succ_opt().unwrap()).unwrap().unwrap();
+    assert_eq!(shifted.span.start, old.end);
+    assert_eq!(shifted.span.zone, New_York);
+    assert_eq!(shifted.work_times()[0].duration(), Duration::seconds(20));
+    assert_eq!(shifted.span.end - shifted.span.start, Duration::hours(30));
+}
+
 // Each backend supplies a fresh, empty store for every case.
 macro_rules! storage_contract {
     ($fresh:expr) => {
@@ -222,6 +264,7 @@ macro_rules! storage_contract {
             periods_filter_by_date_and_scope_including_archived_tasks,
             rollover_keeps_historical_rate_and_resolves_current_path,
             short_unassigned_period_is_discarded_without_creating_projects,
+            schedule_timezone_after_work_and_split_a_running_period_at_old_midnight,
         );
     };
     ($fresh:expr; $($case:ident),+ $(,)?) => {

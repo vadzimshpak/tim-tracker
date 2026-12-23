@@ -13,6 +13,7 @@ pub(super) fn load(db: &mut Connection) -> StorageResult<Settings> {
         .optional()?;
     let settings = if let Some(name) = name {
         Settings {
+            previous_day: load_previous_day(&tx)?,
             timezone: name
                 .parse()
                 .map_err(|_| StorageError::Database(format!("Unknown saved timezone: {name}")))?,
@@ -31,6 +32,55 @@ pub(super) fn load(db: &mut Connection) -> StorageResult<Settings> {
     )?;
     tx.commit()?;
     Ok(settings)
+}
+
+fn load_previous_day(db: &Connection) -> StorageResult<Option<crate::core::calendar::DaySpan>> {
+    let get = |key: &str| {
+        db.query_row("SELECT value FROM settings WHERE key=?", [key], |r| {
+            r.get::<_, String>(0)
+        })
+    };
+    let Some(date) = get("previous_day").optional()? else {
+        return Ok(None);
+    };
+    let zone = get("previous_zone")?
+        .parse()
+        .map_err(|_| StorageError::InvalidDay)?;
+    let mut day = crate::core::calendar::DaySpan::new(
+        date.parse().map_err(|_| StorageError::InvalidDay)?,
+        zone,
+    )
+    .ok_or(StorageError::InvalidDay)?;
+    day.start = super::periods::parse(&get("previous_start")?)?;
+    day.end = super::periods::parse(&get("previous_end")?)?;
+    if day.start >= day.end {
+        return Err(StorageError::InvalidDay);
+    }
+    Ok(Some(day))
+}
+
+pub(super) fn save(db: &mut Connection, settings: Settings) -> StorageResult<()> {
+    let tx = db.transaction()?;
+    tx.execute(
+        "UPDATE settings SET value=? WHERE key='timezone'",
+        [settings.timezone.name()],
+    )?;
+    tx.execute("DELETE FROM settings WHERE key IN ('previous_day','previous_zone','previous_start','previous_end')",[])?;
+    if let Some(day) = settings.previous_day {
+        for (key, value) in [
+            ("previous_zone", day.zone.name().to_owned()),
+            ("previous_day", day.date.to_string()),
+            ("previous_start", super::periods::stamp(day.start)),
+            ("previous_end", super::periods::stamp(day.end)),
+        ] {
+            tx.execute(
+                "INSERT INTO settings(key,value) VALUES (?,?)",
+                [key, &value],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 #[test]

@@ -28,6 +28,7 @@ pub enum StorageError {
     IdExhausted,
     Database(String),
     InvalidDay,
+    TimerRunning,
     InvalidDateRange,
     Day(WorkDayError),
 }
@@ -43,6 +44,7 @@ impl std::fmt::Display for StorageError {
         f.write_str(match self {
             Self::Database(message) => message,
             Self::InvalidDateRange => "End date must not precede start date.",
+            Self::TimerRunning => "Stop the timer before changing the time zone.",
             Self::InvalidDay => "The workday is unavailable.",
             Self::Day(error) => match error {
                 WorkDayError::AlreadyRunning => "A timer is already running.",
@@ -75,6 +77,37 @@ impl std::fmt::Display for StorageError {
 )]
 pub trait Storage {
     fn settings(&self) -> crate::model::Settings;
+
+    fn change_timezone(
+        &mut self,
+        zone: chrono_tz::Tz,
+        now: DateTime<chrono::Utc>,
+    ) -> StorageResult<()>;
+
+    fn plan_timezone(
+        &self,
+        zone: chrono_tz::Tz,
+        now: DateTime<chrono::Utc>,
+    ) -> StorageResult<crate::model::Settings> {
+        if self.active_work_time()?.is_some() {
+            return Err(StorageError::TimerRunning);
+        }
+        let settings = self.settings();
+        if settings.timezone == zone {
+            return Ok(settings);
+        }
+        let today = settings.day(now).ok_or(StorageError::InvalidDay)?;
+        let target = now.with_timezone(&zone).date_naive();
+        let occupied = |date| {
+            self.day(date)
+                .map(|d| d.is_some_and(|day| !day.work_times().is_empty()))
+        };
+        let defer = occupied(today.date)? || (target < today.date && occupied(target)?);
+        Ok(crate::model::Settings {
+            timezone: zone,
+            previous_day: defer.then_some(today),
+        })
+    }
 
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>>;
     fn project(&self, id: ProjectId) -> StorageResult<Option<Project>>;

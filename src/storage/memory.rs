@@ -90,6 +90,15 @@ impl MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
+    fn change_timezone(
+        &mut self,
+        zone: chrono_tz::Tz,
+        now: DateTime<chrono::Utc>,
+    ) -> StorageResult<()> {
+        self.settings = self.plan_timezone(zone, now)?;
+        Ok(())
+    }
+
     fn settings(&self) -> crate::model::Settings {
         self.settings
     }
@@ -334,6 +343,11 @@ impl Storage for MemoryStorage {
         let id = WorkTimeId(allocate(&mut last_id)?);
         self.days
             .entry(date)
+            .and_modify(|day| {
+                if day.work_times().is_empty() {
+                    *day = WorkDay::new(span)
+                }
+            })
             .or_insert_with(|| WorkDay::new(span))
             .add_work_time(WorkTime::start_at(id, snapshot, at.to_utc()))?;
         self.last_period = last_id;
