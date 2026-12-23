@@ -5,7 +5,7 @@ use crate::storage::memory::MemoryStorage;
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
-use crate::viewmodel::today::{TimerError, TodayViewModel};
+use crate::viewmodel::today::{ClockReading, TimerError, TodayViewModel};
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
 
@@ -27,13 +27,33 @@ pub struct State {
 }
 
 impl State {
+    pub(crate) fn handle_timer_result(
+        &mut self,
+        result: Result<(), TimerError>,
+    ) -> Result<(), TimerError> {
+        if matches!(result, Err(TimerError::ClockChanged)) {
+            self.notice = Some(Notice::new(
+                "System time changed",
+                "The timer stopped at the last confirmed time. Restart it to continue tracking.",
+            ));
+            // The period is already closed, so selection and completion can proceed.
+            return Ok(());
+        }
+        result
+    }
+
+    fn stop_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
+        let result = self.today.stop_timer(self.storage.as_mut(), now);
+        self.handle_timer_result(result)
+    }
+
     pub(crate) fn toggle_task_selection(
         &mut self,
         id: TaskId,
-        now: chrono::DateTime<chrono::Local>,
+        now: ClockReading,
     ) -> Result<(), TimerError> {
         if self.selected_task == Some(id) {
-            self.today.stop_timer(self.storage.as_mut(), now)?;
+            self.stop_timer(now)?;
             self.selected_task = None;
         } else {
             self.selected_task = Some(id);
@@ -44,13 +64,14 @@ impl State {
     pub(crate) fn complete_task(
         &mut self,
         id: TaskId,
-        now: chrono::DateTime<chrono::Local>,
+        now: ClockReading,
     ) -> Result<(), TimerError> {
-        let storage = self.storage.as_mut();
-        if self.today.running_task(storage) == Some(id) {
-            self.today.stop_timer(storage, now)?;
+        if self.today.running_task(self.storage.as_ref()) == Some(id) {
+            self.stop_timer(now)?;
         }
-        storage.complete_task(id).map_err(TimerError::Storage)?;
+        self.storage
+            .complete_task(id)
+            .map_err(TimerError::Storage)?;
         if self.selected_task == Some(id) {
             self.selected_task = None;
         }

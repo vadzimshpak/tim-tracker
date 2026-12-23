@@ -2,7 +2,8 @@ use super::timeline_entries::TimelineEntries;
 use crate::state::State;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::timer;
-use chrono::{Duration, Local, NaiveDate};
+use crate::viewmodel::today::ClockReading;
+use chrono::{Duration, NaiveDate};
 use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
@@ -75,17 +76,17 @@ impl Header {
     }
 
     fn toggle_timer(s: &mut State, tx: &mut rune::Tx) {
-        let now = Local::now();
-        if let Err(error) = s
+        let now = ClockReading::now();
+        let result = s
             .today
-            .toggle_timer(s.storage.as_mut(), s.selected_task, now)
-        {
+            .toggle_timer(s.storage.as_mut(), s.selected_task, now);
+        if let Err(error) = s.handle_timer_result(result) {
             eprintln!("Timer toggle failed: {error:?}");
             return;
         }
         if s.today.is_timer_running() {
             TimelineEntries::scroll_to_latest(tx);
-            timer::schedule_next_tick(tx, now);
+            timer::schedule_next_tick(tx, now.wall);
         } else {
             timer::cancel(tx);
         }

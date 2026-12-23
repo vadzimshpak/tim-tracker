@@ -4,6 +4,31 @@ use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::TaskId;
 use crate::model::worktime::{TaskSnapshot, WorkTime, WorkTimeError};
 use chrono::{DateTime, Local, NaiveDate};
+use std::time::Instant;
+
+#[derive(Clone, Copy)]
+pub(crate) struct ClockReading {
+    pub wall: DateTime<Local>,
+    pub monotonic: Instant,
+}
+
+impl ClockReading {
+    pub fn now() -> Self {
+        Self {
+            wall: Local::now(),
+            monotonic: Instant::now(),
+        }
+    }
+
+    fn drift_exceeds_limit(self, start: Self) -> bool {
+        const LIMIT: chrono::Duration = chrono::Duration::seconds(5);
+        let elapsed = self.monotonic.duration_since(start.monotonic);
+        let Ok(elapsed) = chrono::Duration::from_std(elapsed) else {
+            return true;
+        };
+        ((self.wall - start.wall) - elapsed).abs() > LIMIT
+    }
+}
 
 #[derive(Debug)]
 #[expect(
@@ -14,10 +39,11 @@ pub enum TimerError {
     Storage(StorageError),
     Period(WorkTimeError),
     InvalidDay,
+    ClockChanged,
 }
 
 struct Timer {
-    started: DateTime<Local>,
+    started: ClockReading,
     last_tick: DateTime<Local>,
 }
 
@@ -49,17 +75,17 @@ impl TodayViewModel {
     pub fn elapsed(&self) -> Option<chrono::Duration> {
         self.timer
             .as_ref()
-            .map(|timer| (timer.last_tick - timer.started).max(chrono::Duration::zero()))
+            .map(|timer| (timer.last_tick - timer.started.wall).max(chrono::Duration::zero()))
     }
 
     pub fn toggle_timer(
         &mut self,
         storage: &mut dyn Storage,
         selected_task: Option<TaskId>,
-        now: DateTime<Local>,
+        clock: ClockReading,
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
-            return self.stop_timer(storage, now);
+            return self.stop_timer(storage, clock);
         }
         let snapshot = if let Some(id) = selected_task {
             let task = storage
@@ -75,9 +101,10 @@ impl TodayViewModel {
         } else {
             None
         };
+        let now = clock.wall;
         Self::start_period(storage, snapshot, now);
         self.timer = Some(Timer {
-            started: now,
+            started: clock,
             last_tick: now,
         });
         self.timeline.select_time(now.time());
@@ -87,11 +114,15 @@ impl TodayViewModel {
     pub fn stop_timer(
         &mut self,
         storage: &mut dyn Storage,
-        now: DateTime<Local>,
+        clock: ClockReading,
     ) -> Result<(), TimerError> {
-        if self.is_timer_running() {
-            self.follow_clock(storage, now)?;
-            Self::end_period(storage, now.date_naive(), now)?;
+        self.follow_clock(storage, clock)?;
+        self.finish_at_last_tick(storage)
+    }
+
+    fn finish_at_last_tick(&mut self, storage: &mut dyn Storage) -> Result<(), TimerError> {
+        if let Some(last) = self.last_tick() {
+            Self::end_period(storage, last.date_naive(), last)?;
             self.timer = None;
         }
         Ok(())
@@ -118,14 +149,21 @@ impl TodayViewModel {
     pub fn follow_clock(
         &mut self,
         storage: &mut dyn Storage,
-        now: DateTime<Local>,
+        clock: ClockReading,
     ) -> Result<(), TimerError> {
         let Some(timer) = &mut self.timer else {
             return Ok(());
         };
+        let now = clock.wall;
         let mut date = timer.last_tick.date_naive();
-        if now.date_naive() < date {
-            return Err(TimerError::InvalidDay);
+        // Validate before splitting days so a clock jump cannot create phantom periods.
+        if clock.drift_exceeds_limit(timer.started) || now.date_naive() < date {
+            self.finish_at_last_tick(storage)?;
+            return Err(TimerError::ClockChanged);
+        }
+        // Small backwards corrections must never shorten an accepted period.
+        if now < timer.last_tick {
+            return Ok(());
         }
         // A sleeping computer can miss several local midnights.
         while date < now.date_naive() {
@@ -162,6 +200,77 @@ mod tests {
     use crate::viewmodel::projects::ProjectLevel;
     use chrono::{Duration, TimeZone};
 
+    fn simulated_clock(origin: DateTime<Local>) -> impl Fn(DateTime<Local>) -> ClockReading {
+        let base = Instant::now();
+        move |wall| ClockReading {
+            wall,
+            monotonic: base + (wall - origin).to_std().unwrap(),
+        }
+    }
+
+    #[test]
+    fn clock_jump_stops_at_last_tick_before_splitting_days() {
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start);
+        let mut vm = TodayViewModel::default();
+        let mut storage = storage_with_task();
+        vm.toggle_timer(&mut storage, Some(TaskId(1)), clock(start))
+            .unwrap();
+        let last = start + Duration::minutes(30);
+        vm.follow_clock(&mut storage, clock(last)).unwrap();
+        let jump = ClockReading {
+            wall: last + Duration::days(2),
+            ..clock(last + Duration::seconds(1))
+        };
+        assert!(matches!(
+            vm.follow_clock(&mut storage, jump),
+            Err(TimerError::ClockChanged)
+        ));
+        assert!(!vm.is_timer_running());
+        assert_eq!(vm.timeline.selected_minute(), 570);
+        assert!(
+            storage
+                .day(start.date_naive().succ_opt().unwrap())
+                .is_none()
+        );
+        let period = &storage.day(start.date_naive()).unwrap().work_times()[0];
+        assert_eq!(period.ended_at(), Some(last.to_utc()));
+        assert_eq!(period.earnings_at(jump.wall.to_utc()), 10.);
+        vm.toggle_timer(&mut storage, None, jump).unwrap();
+        assert!(vm.is_timer_running());
+    }
+
+    #[test]
+    fn manual_stop_checks_backward_jumps_and_tolerates_five_seconds() {
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start);
+        let mut vm = TodayViewModel::default();
+        let mut storage = MemoryStorage::new();
+        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
+        let last = start + Duration::seconds(30);
+        vm.follow_clock(
+            &mut storage,
+            ClockReading {
+                wall: last,
+                ..clock(last + Duration::seconds(5))
+            },
+        )
+        .unwrap();
+        let jump = ClockReading {
+            wall: start - Duration::hours(1),
+            ..clock(last + Duration::seconds(6))
+        };
+        assert!(matches!(
+            vm.toggle_timer(&mut storage, None, jump),
+            Err(TimerError::ClockChanged)
+        ));
+        assert!(!vm.is_timer_running());
+        assert_eq!(
+            storage.day(start.date_naive()).unwrap().work_times()[0].duration(),
+            Duration::seconds(30)
+        );
+    }
+
     fn storage_with_task() -> MemoryStorage {
         let mut storage = MemoryStorage::new();
         for level in [
@@ -181,12 +290,13 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start - Duration::days(1));
         let task = Some(TaskId(1));
         assert_eq!(daily_duration(&[]), Duration::zero());
         assert_eq!(daily_totals(&[]), [(Currency::Usd, 0.)]);
         for at in [start - Duration::days(1), start, start + Duration::hours(1)] {
-            vm.toggle_timer(&mut storage, task, at).unwrap();
-            vm.stop_timer(&mut storage, at + Duration::minutes(30))
+            vm.toggle_timer(&mut storage, task, clock(at)).unwrap();
+            vm.stop_timer(&mut storage, clock(at + Duration::minutes(30)))
                 .unwrap();
         }
         storage
@@ -195,12 +305,12 @@ mod tests {
                 ParamOverride::Custom(WorkspaceParams::new(36., Currency::Eur)),
             )
             .unwrap();
-        vm.toggle_timer(&mut storage, None, start + Duration::minutes(95))
+        vm.toggle_timer(&mut storage, None, clock(start + Duration::minutes(95)))
             .unwrap();
-        vm.stop_timer(&mut storage, start + Duration::minutes(100))
+        vm.stop_timer(&mut storage, clock(start + Duration::minutes(100)))
             .unwrap();
         let live = start + Duration::hours(2);
-        vm.toggle_timer(&mut storage, task, live).unwrap();
+        vm.toggle_timer(&mut storage, task, clock(live)).unwrap();
         for seconds in [1, 2] {
             let now = live + Duration::seconds(seconds);
             let entries: Vec<_> = vm.entries.entries_at(&storage, now).collect();
@@ -221,8 +331,9 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start);
         let task = Some(TaskId(1));
-        vm.toggle_timer(&mut storage, task, start).unwrap();
+        vm.toggle_timer(&mut storage, task, clock(start)).unwrap();
         let new_rate = WorkspaceParams::new(42.5, Currency::Eur);
         storage
             .set_params(
@@ -240,9 +351,9 @@ mod tests {
         assert_eq!(live.title, "Task 1");
         assert_eq!(live.hourly_rate, WorkspaceParams::new(20., Currency::Usd));
         assert_eq!(live.earnings, 5.);
-        vm.stop_timer(&mut storage, start + Duration::minutes(30))
+        vm.stop_timer(&mut storage, clock(start + Duration::minutes(30)))
             .unwrap();
-        vm.toggle_timer(&mut storage, task, start + Duration::hours(1))
+        vm.toggle_timer(&mut storage, task, clock(start + Duration::hours(1)))
             .unwrap();
 
         let mut entries = vm
@@ -261,10 +372,11 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
-        vm.toggle_timer(&mut storage, None, start).unwrap();
+        let clock = simulated_clock(start);
+        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
         assert!(storage.workspaces().is_empty());
         assert_eq!(vm.timeline.selected_minute(), 555);
-        vm.follow_clock(&mut storage, start + Duration::minutes(1))
+        vm.follow_clock(&mut storage, clock(start + Duration::minutes(1)))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
         let entry = vm
@@ -277,12 +389,12 @@ mod tests {
         assert_eq!(entry.hourly_rate, WorkspaceParams::new(0., Currency::Usd));
         assert_eq!(entry.earnings, 0.);
         let stop = start + Duration::minutes(2);
-        vm.toggle_timer(&mut storage, None, stop).unwrap();
+        vm.toggle_timer(&mut storage, None, clock(stop)).unwrap();
         assert!(storage.workspaces().is_empty());
-        vm.follow_clock(&mut storage, stop + Duration::minutes(5))
+        vm.follow_clock(&mut storage, clock(stop + Duration::minutes(5)))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 557);
-        vm.toggle_timer(&mut storage, None, stop + Duration::minutes(6))
+        vm.toggle_timer(&mut storage, None, clock(stop + Duration::minutes(6)))
             .unwrap();
         let periods = storage.day(start.date_naive()).unwrap().work_times();
         assert_eq!(periods.len(), 2);
@@ -296,10 +408,11 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 12, 31, 23, 58, 0).unwrap();
+        let clock = simulated_clock(start);
         let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
         let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
         let now = next + Duration::minutes(3);
-        vm.toggle_timer(&mut storage, Some(TaskId(1)), start)
+        vm.toggle_timer(&mut storage, Some(TaskId(1)), clock(start))
             .unwrap();
         storage
             .set_params(
@@ -307,8 +420,8 @@ mod tests {
                 ParamOverride::Custom(WorkspaceParams::new(12., Currency::Gbp)),
             )
             .unwrap();
-        vm.follow_clock(&mut storage, now).unwrap();
-        vm.follow_clock(&mut storage, now).unwrap();
+        vm.follow_clock(&mut storage, clock(now)).unwrap();
+        vm.follow_clock(&mut storage, clock(now)).unwrap();
         let first = &storage.day(start.date_naive()).unwrap().work_times()[0];
         let middle = &storage.day(midnight.date_naive()).unwrap().work_times()[0];
         let current = storage.day(next.date_naive()).unwrap().work_times();
@@ -324,7 +437,7 @@ mod tests {
         assert!(current[0].is_running());
         assert_eq!(vm.timeline.selected_minute(), 3);
         assert_eq!(vm.elapsed(), Some(now - start));
-        vm.toggle_timer(&mut storage, None, now).unwrap();
+        vm.toggle_timer(&mut storage, None, clock(now)).unwrap();
         assert_eq!(
             storage.day(next.date_naive()).unwrap().work_times()[0].duration(),
             Duration::minutes(3)

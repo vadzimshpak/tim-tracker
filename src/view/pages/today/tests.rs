@@ -39,7 +39,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
         page: Page::Today,
         ..State::default()
     };
-    let now = chrono::Local::now();
+    let now = crate::viewmodel::today::ClockReading::now();
     for _ in 0..12 {
         state
             .today

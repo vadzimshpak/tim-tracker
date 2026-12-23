@@ -84,7 +84,11 @@ mod tests {
         let mut storage = MemoryStorage::default();
         let mut today = TodayViewModel::default();
         today
-            .toggle_timer(&mut storage, None, chrono::Local::now())
+            .toggle_timer(
+                &mut storage,
+                None,
+                crate::viewmodel::today::ClockReading::now(),
+            )
             .unwrap();
         for n in 1..=2 {
             ProjectLevel::Workspaces.add(&mut storage).unwrap();

@@ -1,6 +1,7 @@
 use super::{rate_button, rename};
 use crate::model::workspace::{ItemId, Task, TaskId};
 use crate::state::State;
+use crate::viewmodel::today::ClockReading;
 use rune::{Cursor, El, Tx, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, glyphs};
 
@@ -54,7 +55,7 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
         .a11y_selected(selected)
         .hover(k.c.surface_hover)
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            if let Err(error) = s.toggle_task_selection(id, chrono::Local::now()) {
+            if let Err(error) = s.toggle_task_selection(id, ClockReading::now()) {
                 eprintln!("Could not change task selection: {error:?}");
                 return;
             }
@@ -71,7 +72,7 @@ fn complete_button(id: TaskId, k: &Kit) -> El {
         .size_px(28., 28.)
         .label("Complete task")
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            if let Err(error) = s.complete_task(id, chrono::Local::now()) {
+            if let Err(error) = s.complete_task(id, ClockReading::now()) {
                 eprintln!("Could not complete task: {error:?}");
                 return;
             }
