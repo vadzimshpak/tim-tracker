@@ -3,10 +3,21 @@ use crate::model::workspace::TaskId;
 use crate::viewmodel::today::{ClockReading, TimerError};
 
 impl State {
-    pub(crate) fn handle_timer_result(
-        &mut self,
-        result: Result<(), TimerError>,
-    ) -> Result<(), TimerError> {
+    pub(crate) fn toggle_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
+        let result = self
+            .today
+            .toggle_timer(self.storage.as_mut(), self.selection.task, now);
+        self.handle_timer_result(result)?;
+        self.refresh_at(now.wall);
+        Ok(())
+    }
+
+    pub(crate) fn follow_clock(&mut self, now: ClockReading) -> Result<(), TimerError> {
+        let result = self.today.follow_clock(self.storage.as_mut(), now);
+        self.handle_timer_result(result)
+    }
+
+    fn handle_timer_result(&mut self, result: Result<(), TimerError>) -> Result<(), TimerError> {
         if matches!(result, Err(TimerError::ClockChanged)) {
             self.notice = Some(Notice::new(
                 "System time changed",
@@ -38,6 +49,7 @@ impl State {
         } else {
             self.selection.task = Some(id);
         }
+        self.refresh();
         Ok(())
     }
 
@@ -51,6 +63,7 @@ impl State {
         if self.selection.task == Some(id) {
             self.selection.task = None;
         }
+        self.refresh();
         Ok(())
     }
 }

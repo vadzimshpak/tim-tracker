@@ -96,14 +96,14 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
     rt.update(|s, tx| {
         use crate::model::workspace::{ItemId, ProjectId, WorkspaceId};
         use crate::viewmodel::projects::ProjectLevel;
-        let storage = s.storage.as_mut();
+        let storage = s.test_storage_mut();
         ProjectLevel::Workspaces.add(storage).unwrap();
         ProjectLevel::Projects(WorkspaceId(1)).add(storage).unwrap();
         ProjectLevel::Tasks(ProjectId(1)).add(storage).unwrap();
-        s.selection.task = Some(TaskId(1));
         storage
             .rename(ItemId::Task(TaskId(1)), &"Long task name ".repeat(30))
             .unwrap();
+        s.selection.task = Some(TaskId(1));
         s.refresh();
         tx.instant();
     });

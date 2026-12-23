@@ -36,9 +36,9 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     let start = crate::core::calendar::start_of_day(chrono::Local::now().date_naive()).unwrap();
     for i in 0..12 {
         let at = start + chrono::Duration::seconds(i);
-        let id = state.storage.start_work_time(None, at).unwrap();
+        let id = state.test_storage_mut().start_work_time(None, at).unwrap();
         state
-            .storage
+            .test_storage_mut()
             .finish_work_time(id, at + chrono::Duration::seconds(1))
             .unwrap();
     }
@@ -87,11 +87,11 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     assert!(rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_some());
     assert!(rt.presented("period-1").is_some());
-    let active_day = rt.state.storage.today().unwrap().unwrap();
+    let active_day = rt.state.test_storage().today().unwrap().unwrap();
     let active = &active_day.work_times()[0];
     assert!(active.is_running());
     assert_eq!(active.task_id(), None);
-    assert!(rt.state.storage.workspaces().unwrap().is_empty());
+    assert!(rt.state.test_storage().workspaces().unwrap().is_empty());
     let selected = rt.state.today.timeline.selected_minute();
     let wheel = WheelEvent::new(0., 48.)
         .at(left + width / 2., top + 60.)
@@ -107,7 +107,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     rt.frame(0.2);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_none());
-    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods_day = rt.state.test_storage().today().unwrap().unwrap();
     let periods = periods_day.work_times();
     assert!(
         periods
@@ -187,7 +187,7 @@ fn space_toggles_once_per_press_on_today() {
     rt.key(space());
     rt.frame(0.6);
     assert!(!rt.state.today.is_timer_running());
-    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods_day = rt.state.test_storage().today().unwrap().unwrap();
     let periods = periods_day.work_times();
     assert!(
         periods

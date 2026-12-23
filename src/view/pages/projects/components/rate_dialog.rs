@@ -1,4 +1,3 @@
-use crate::core::storage::StorageError;
 use crate::model::money::Currency;
 use crate::model::workspace::ItemId;
 use crate::state::{
@@ -150,18 +149,6 @@ fn close(s: &mut State) {
 }
 
 fn save(s: &mut State, tx: &mut Tx) {
-    let Some(draft) = &mut s.editors.rate else {
-        return;
-    };
-    match draft.save(s.storage.as_mut()) {
-        Ok(()) => {
-            close(s);
-            s.refresh();
-        }
-        Err(StorageError::InvalidRate) => {
-            draft.error = Some("Enter a nonnegative rate with up to 2 decimal places.")
-        }
-        Err(_) => draft.error = Some("Could not save this rate."),
-    }
+    s.save_rate();
     tx.instant();
 }

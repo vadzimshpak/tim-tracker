@@ -64,8 +64,7 @@ fn archive_button(id: crate::model::workspace::ProjectId, open: bool, k: &Kit) -
         .size_px(32., 32.)
         .label(label)
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.projects.level = target;
-            s.refresh();
+            s.open_project_level(target);
             tx.instant();
         })
         .build(k)

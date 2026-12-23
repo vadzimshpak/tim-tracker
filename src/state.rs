@@ -1,5 +1,6 @@
 mod editors;
 mod navigation;
+mod projects;
 pub(crate) mod rate;
 mod selection;
 mod timer;
@@ -22,10 +23,20 @@ pub struct State {
     pub(crate) navigation: NavigationState,
     pub(crate) projects: ProjectsViewModel,
     pub(crate) today: TodayViewModel,
-    pub(crate) storage: Box<dyn Storage>,
+    storage: Box<dyn Storage>,
 }
 
 impl State {
+    #[cfg(test)]
+    pub(crate) fn test_storage(&self) -> &dyn Storage {
+        self.storage.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_storage_mut(&mut self) -> &mut dyn Storage {
+        self.storage.as_mut()
+    }
+
     #[cfg(test)]
     pub(crate) fn on_page(page: Page) -> Self {
         let mut state = Self::default();
@@ -67,7 +78,7 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn report_storage_error(&mut self, error: &crate::core::storage::StorageError) {
+    fn report_storage_error(&mut self, error: &crate::core::storage::StorageError) {
         self.notice = Some(Notice::new("Storage error", error.to_string()));
     }
 

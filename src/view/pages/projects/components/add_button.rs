@@ -22,12 +22,9 @@ pub fn render(kind: &str, height: f32, k: &Kit) -> El {
                 .color(k.c.text_base),
         )
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            if let Err(error) = s.projects.add(s.storage.as_mut()) {
-                s.report_storage_error(&error);
-                return;
+            if s.add_project_item() {
+                tx.scroll_into_view(key.clone());
             }
-            s.refresh();
             tx.instant();
-            tx.scroll_into_view(key.clone());
         })
 }

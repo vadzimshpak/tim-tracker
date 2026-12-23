@@ -62,7 +62,6 @@ pub fn render(task: &Task, parent: WorkspaceParams, s: &State, k: &Kit) -> El {
             if !s.today.is_timer_running() {
                 crate::view::timer::cancel(tx);
             }
-            s.refresh();
             tx.instant();
         })
 }
@@ -80,7 +79,6 @@ fn complete_button(id: TaskId, k: &Kit) -> El {
             if !s.today.is_timer_running() {
                 crate::view::timer::cancel(tx);
             }
-            s.refresh();
             tx.instant();
         })
         .build(k)

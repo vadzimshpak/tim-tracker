@@ -27,10 +27,8 @@ impl Notice {
 #[test]
 fn notice_survives_navigation_and_can_be_dismissed() {
     use rune::{Env, Runtime};
-    let state = State {
-        notice: Some(Notice::new("Example", "Details")),
-        ..State::default()
-    };
+    let mut state = State::default();
+    state.notice = Some(Notice::new("Example", "Details"));
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,

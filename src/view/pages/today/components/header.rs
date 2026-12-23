@@ -77,14 +77,10 @@ impl Header {
 
     fn toggle_timer(s: &mut State, tx: &mut rune::Tx) {
         let now = ClockReading::now();
-        let result = s
-            .today
-            .toggle_timer(s.storage.as_mut(), s.selection.task, now);
-        if let Err(error) = s.handle_timer_result(result) {
+        if let Err(error) = s.toggle_timer(now) {
             eprintln!("Timer toggle failed: {error:?}");
             return;
         }
-        s.refresh();
         if s.today.is_timer_running() {
             TimelineEntries::scroll_to_latest(tx);
             timer::schedule_next_tick(tx, now.wall);

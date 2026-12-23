@@ -39,7 +39,7 @@ fn creates_and_navigates_the_hierarchy_from_an_empty_grid() {
         let warnings = rt.key_warnings().unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
     }
-    let store = &rt.state.storage;
+    let store = rt.state.test_storage();
     assert_eq!(
         store.workspace(WorkspaceId(1)).unwrap().unwrap().title,
         "Workspace 1"
@@ -117,7 +117,7 @@ fn pencil_edits_names_in_place_without_opening_cards() {
             rt.frame(t + 0.4);
         }
     }
-    let store = &rt.state.storage;
+    let store = rt.state.test_storage();
     assert_eq!(
         store.workspace(WorkspaceId(1)).unwrap().unwrap().title,
         "Acme Labs"
@@ -143,7 +143,7 @@ fn empty_title_and_escape_keep_the_original_name() {
     assert!(rt.state.editors.rename.is_none());
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .workspace(WorkspaceId(1))
             .unwrap()
             .unwrap()
@@ -167,7 +167,7 @@ fn leaving_projects_discards_an_unconfirmed_edit() {
     assert!(rt.state.editors.rename.is_none());
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .workspace(WorkspaceId(1))
             .unwrap()
             .unwrap()
@@ -201,10 +201,10 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     click(&mut rt, "task-1");
     assert!(rt.presented("selected-task-rate").is_none());
     assert_eq!(rt.state.selection.task, None);
-    assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
+    assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .projects_by_workspace(WorkspaceId(1))
             .unwrap()
             .len(),
@@ -212,7 +212,7 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     );
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .tasks_by_project(ProjectId(1))
             .unwrap()
             .len(),
@@ -224,7 +224,7 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     assert_eq!(rt.state.selection.task, None);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("selected-task-rate").is_none());
-    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods_day = rt.state.test_storage().today().unwrap().unwrap();
     let periods = periods_day.work_times();
     assert!(
         periods
@@ -236,7 +236,7 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     }
     assert!(rt.presented("selected-task-rate").is_none());
     assert!(rt.state.today.is_timer_running());
-    assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
+    assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
     assert_eq!(rt.state.today.running_task(), None);
 }
 
@@ -266,7 +266,7 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
         rt.state
             .selection
             .task
-            .and_then(|id| rt.state.storage.task_path(id).unwrap()),
+            .and_then(|id| rt.state.test_storage().task_path(id).unwrap()),
         Some(["Workspace 1", "Project 1", "Task 1"].map(String::from))
     );
     for key in ["today", "timeline-play", "projects", "task-2"] {
@@ -277,17 +277,17 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
         rt.state
             .selection
             .task
-            .and_then(|id| rt.state.storage.task_path(id).unwrap()),
+            .and_then(|id| rt.state.test_storage().task_path(id).unwrap()),
         Some(["Workspace 1", "Project 1", "Task 2"].map(String::from))
     );
-    let active_day = rt.state.storage.today().unwrap().unwrap();
+    let active_day = rt.state.test_storage().today().unwrap().unwrap();
     let active = &active_day.work_times()[0];
     assert!(active.is_running());
     assert_eq!(active.task_id(), Some(TaskId(1)));
     for key in ["today", "timeline-play", "timeline-play"] {
         click(&mut rt, key);
     }
-    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods_day = rt.state.test_storage().today().unwrap().unwrap();
     let periods = periods_day.work_times();
     let (active, history) = periods.split_last().unwrap();
     assert!(
@@ -297,7 +297,7 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
     );
     assert_eq!(active.task_id(), Some(TaskId(2)));
     assert!(active.is_running());
-    assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
+    assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     let base = WorkspaceParams::parse_rate("42.5", Currency::Eur).unwrap();
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .workspace(WorkspaceId(1))
             .unwrap()
             .unwrap()
@@ -368,7 +368,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     assert!(rt.state.editors.rate.is_none());
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .task_params(TaskId(1))
             .unwrap()
             .unwrap()
@@ -406,7 +406,7 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
     assert!(rt.state.editors.rate.is_none());
     assert_eq!(
         rt.state
-            .storage
+            .test_storage()
             .workspace(WorkspaceId(1))
             .unwrap()
             .unwrap()
@@ -452,9 +452,9 @@ fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
     click(&mut rt, "complete-task-1");
     assert!(!rt.state.today.is_timer_running());
     assert_eq!(rt.state.selection.task, None);
-    assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
+    assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
     assert!(rt.presented("selected-task-rate").is_none());
-    let periods_day = rt.state.storage.today().unwrap().unwrap();
+    let periods_day = rt.state.test_storage().today().unwrap().unwrap();
     let periods = periods_day.work_times();
     assert!(
         periods
@@ -502,7 +502,14 @@ fn completing_a_different_selection_preserves_the_running_timer() {
     }
     assert_eq!(rt.state.selection.task, None);
     assert_eq!(rt.state.today.running_task(), Some(TaskId(1)));
-    assert!(rt.state.storage.task(TaskId(2)).unwrap().unwrap().completed);
+    assert!(
+        rt.state
+            .test_storage()
+            .task(TaskId(2))
+            .unwrap()
+            .unwrap()
+            .completed
+    );
     rt.click("complete-task-1");
     rt.frame(13.);
     assert!(!rt.state.today.is_timer_running());

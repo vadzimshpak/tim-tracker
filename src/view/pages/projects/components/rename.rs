@@ -85,20 +85,10 @@ impl<'a> Title<'a> {
                     return false;
                 }
                 match ev.key {
-                    Key::Escape => (),
-                    Key::Enter => {
-                        if draft.editor.text.trim().is_empty() {
-                            return true;
-                        }
-                        if let Err(error) = s.storage.rename(item, &draft.editor.text) {
-                            s.report_storage_error(&error);
-                            return true;
-                        }
-                    }
+                    Key::Escape => s.editors.rename = None,
+                    Key::Enter => s.save_rename(),
                     _ => return false,
                 }
-                s.editors.rename = None;
-                s.refresh();
                 tx.instant();
                 true
             })

@@ -25,13 +25,13 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         }
         return refresh_today;
     };
-    let result = s.today.follow_clock(s.storage.as_mut(), now);
+    let result = s.follow_clock(now);
     if !s.today.is_timer_running() {
         cancel(tx);
     } else {
         schedule_next_tick(tx, now.wall);
     }
-    if let Err(error) = s.handle_timer_result(result) {
+    if let Err(error) = result {
         eprintln!("Timer update failed: {error:?}");
 
         return true;
@@ -88,7 +88,12 @@ fn idle_today_wakes_at_local_midnight_even_after_timer_cancellation() {
     rt.update(|s, tx| {
         assert!(poll_at(s, now, tx));
         assert!(!poll_at(s, now, tx));
-        assert!(s.storage.day(midnight.date_naive()).unwrap().is_none());
+        assert!(
+            s.test_storage()
+                .day(midnight.date_naive())
+                .unwrap()
+                .is_none()
+        );
     });
     rt.frame(0.);
     let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
@@ -109,10 +114,7 @@ fn polling_after_clock_change_shows_notice_outside_today() {
     let mut state = State::default();
     let mut start = ClockReading::now();
     start.wall -= chrono::Duration::hours(1);
-    state
-        .today
-        .toggle_timer(state.storage.as_mut(), None, start)
-        .unwrap();
+    state.toggle_timer(start).unwrap();
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
