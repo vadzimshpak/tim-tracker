@@ -1,5 +1,7 @@
 use crate::core::calendar::next_day_start;
-use crate::core::storage::{Storage, StorageError, StorageResult};
+use crate::core::storage::{
+    Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
+};
 use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
@@ -271,6 +273,42 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
+    fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>> {
+        if filter.from > filter.to {
+            return Err(StorageError::InvalidDateRange);
+        }
+        let mut rows = Vec::new();
+        for period in self
+            .days
+            .range(filter.from..=filter.to)
+            .flat_map(|(_, day)| day.work_times())
+        {
+            let task = period.task_id().and_then(|id| self.tasks.get(&id));
+            let project = task.and_then(|t| self.projects.get(&t.project_id));
+            let workspace = project.and_then(|p| self.workspaces.get(&p.workspace_id));
+            let matches = match filter.scope {
+                WorkTimeScope::All => true,
+                WorkTimeScope::Task(id) => period.task_id() == Some(id),
+                WorkTimeScope::Project(id) => project.is_some_and(|p| p.id == id),
+                WorkTimeScope::Workspace(id) => workspace.is_some_and(|w| w.id == id),
+                WorkTimeScope::Unassigned => period.task_id().is_none(),
+            };
+            if matches {
+                let path = match (workspace, project, task) {
+                    (Some(w), Some(p), Some(t)) => {
+                        Some([w.title.clone(), p.title.clone(), t.title.clone()])
+                    }
+                    _ => None,
+                };
+                rows.push(WorkTimeRecord {
+                    period: period.clone(),
+                    path,
+                });
+            }
+        }
+        Ok(rows)
+    }
+
     fn active_work_time(&self) -> StorageResult<Option<WorkTime>> {
         Ok(self.days.values().rev().find_map(|day| {
             day.work_times()
@@ -468,6 +506,53 @@ mod tests {
             storage.complete_task(SECOND, Local::now()),
             Err(StorageError::MissingTask(SECOND))
         );
+    }
+
+    #[test]
+    fn periods_filter_by_date_and_scope_including_archived_tasks() {
+        use chrono::{Duration, TimeZone};
+        let mut storage = storage_with_project();
+        let other = storage.create_workspace("Other").unwrap();
+        let outside = storage.create_project(other, "Outside").unwrap();
+        let first = storage.create_task(PROJECT, "First").unwrap();
+        let second = storage.create_task(outside, "Second").unwrap();
+        let start = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+        for (i, task) in [Some(first), Some(second), None, Some(first)]
+            .into_iter()
+            .enumerate()
+        {
+            let at = start + Duration::days(i as i64);
+            let id = storage.start_work_time(task, at).unwrap();
+            storage
+                .finish_work_time(id, at + Duration::minutes(1))
+                .unwrap();
+        }
+        storage
+            .complete_task(first, start + Duration::days(4))
+            .unwrap();
+        let from = start.date_naive();
+        let to = from + Duration::days(2);
+        let ids = |scope| {
+            storage
+                .work_times(WorkTimeFilter { from, to, scope })
+                .unwrap()
+                .into_iter()
+                .map(|r| r.period.task_id())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(WorkTimeScope::All), [Some(first), Some(second), None]);
+        assert_eq!(ids(WorkTimeScope::Workspace(WORKSPACE)), [Some(first)]);
+        assert_eq!(ids(WorkTimeScope::Project(outside)), [Some(second)]);
+        assert_eq!(ids(WorkTimeScope::Task(first)), [Some(first)]);
+        assert_eq!(ids(WorkTimeScope::Unassigned), [None]);
+        assert!(matches!(
+            storage.work_times(WorkTimeFilter {
+                from: to,
+                to: from,
+                scope: WorkTimeScope::All
+            }),
+            Err(StorageError::InvalidDateRange)
+        ));
     }
 
     #[test]

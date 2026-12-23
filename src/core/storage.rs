@@ -1,9 +1,17 @@
+mod filter;
+pub use filter::{WorkTimeFilter, WorkTimeScope};
+
 use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
 use crate::model::worktime::{WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
+
+pub struct WorkTimeRecord {
+    pub period: WorkTime,
+    pub path: Option<[String; 3]>,
+}
 
 pub type StorageResult<T> = Result<T, StorageError>;
 
@@ -18,6 +26,7 @@ pub enum StorageError {
     InvalidRate,
     IdExhausted,
     InvalidDay,
+    InvalidDateRange,
     Day(WorkDayError),
 }
 
@@ -30,6 +39,7 @@ impl From<WorkDayError> for StorageError {
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::InvalidDateRange => "End date must not precede start date.",
             Self::InvalidDay => "The workday is unavailable.",
             Self::Day(error) => match error {
                 WorkDayError::AlreadyRunning => "A timer is already running.",
@@ -127,6 +137,8 @@ pub trait Storage {
     fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 
+    /// Includes archived tasks. Return rows in day and start-time order.
+    fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>>;
     fn active_work_time(&self) -> StorageResult<Option<WorkTime>>;
     /// There can be only one open period across all dates, including unassigned work.
     fn start_work_time(

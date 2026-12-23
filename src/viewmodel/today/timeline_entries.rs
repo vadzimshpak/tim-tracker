@@ -1,4 +1,4 @@
-use crate::core::storage::{Storage, StorageResult};
+use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
 use crate::model::money::{Currency, Money};
 use crate::model::worktime::WorkTimeId;
 use chrono::{DateTime, Duration, Local, NaiveTime};
@@ -43,20 +43,18 @@ impl TimelineEntriesViewModel {
         storage: &dyn Storage,
         now: DateTime<Local>,
     ) -> StorageResult<Vec<TimelineEntry>> {
-        storage
-            .day(now.date_naive())?
-            .as_ref()
+        let rows = storage.work_times(WorkTimeFilter::day(now.date_naive()))?;
+        Ok(rows
             .into_iter()
-            .flat_map(|day| day.work_times())
-            .map(move |period| {
+            .map(|WorkTimeRecord { period, path }| {
                 let (parents, title) = match period.task_id() {
-                    Some(id) => match storage.task_path(id)? {
+                    Some(_) => match path {
                         Some([workspace, project, task]) => (Some([workspace, project]), task),
                         None => (None, "Unknown task".into()),
                     },
                     None => (None, "No task".into()),
                 };
-                Ok(TimelineEntry {
+                TimelineEntry {
                     id: period.id,
                     parents,
                     title,
@@ -69,8 +67,8 @@ impl TimelineEntriesViewModel {
                     duration: period.duration_at(now.to_utc()),
                     hourly_rate: period.hourly_rate(),
                     earnings: period.earnings_at(now.to_utc()),
-                })
+                }
             })
-            .collect()
+            .collect())
     }
 }
