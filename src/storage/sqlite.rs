@@ -1,5 +1,6 @@
 mod backend;
 mod catalog;
+mod path;
 mod periods;
 mod query;
 #[cfg(test)]
@@ -21,6 +22,11 @@ impl From<rusqlite::Error> for StorageError {
 }
 
 impl SqliteStorage {
+    pub(crate) fn open_default() -> Result<Self, String> {
+        let path = path::database_path()?;
+        Self::open(&path).map_err(|error| format!("Cannot open {}: {error}", path.display()))
+    }
+
     pub fn open(path: impl AsRef<Path>) -> StorageResult<Self> {
         let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(2))?;
