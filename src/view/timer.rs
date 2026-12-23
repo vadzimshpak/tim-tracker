@@ -1,3 +1,4 @@
+use crate::core::calendar::next_day_start;
 use crate::state::State;
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
@@ -6,12 +7,22 @@ use chrono::{DateTime, Local};
 use rune::{Tx, WakeKey};
 
 const TIMER_WAKE: WakeKey = WakeKey::new(1);
+const MIDNIGHT_WAKE: WakeKey = WakeKey::new(2);
 
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
+    poll_at(s, ClockReading::now(), tx)
+}
+
+fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
+    let date = now.wall.date_naive();
+    let date_changed = s.today.update_date(date);
+    if date_changed && let Some(next) = next_day_start(date) {
+        tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
+    }
+    let refresh_today = date_changed && s.page == Page::Today;
     let Some(last) = s.today.last_tick() else {
-        return false;
+        return refresh_today;
     };
-    let now = ClockReading::now();
     let result = s.today.follow_clock(s.storage.as_mut(), now);
     if !s.today.is_timer_running() {
         cancel(tx);
@@ -29,7 +40,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     if s.today.is_timer_running()
         && (now.wall.timestamp() == last.timestamp() || s.page != Page::Today)
     {
-        return false;
+        return refresh_today;
     }
     tx.instant();
     true
@@ -42,6 +53,50 @@ pub(super) fn schedule_next_tick(tx: &mut Tx, now: DateTime<Local>) {
 
 pub(super) fn cancel(tx: &mut Tx) {
     tx.cancel_wake(TIMER_WAKE);
+}
+
+#[test]
+fn idle_today_wakes_at_local_midnight_even_after_timer_cancellation() {
+    use chrono::{Duration, TimeZone};
+    use rune::{Env, Runtime, el};
+
+    let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+    let mut now = ClockReading::now();
+    now.wall = midnight - Duration::seconds(10);
+    let state = State {
+        page: Page::Today,
+        ..State::default()
+    };
+    let mut rt = Runtime::new(state, |_, _| el(), (1000., 600.), Env::new(true, 1.));
+    rt.set_wall_time(now.wall.into());
+    rt.frame(0.);
+    rt.update(|s, tx| {
+        assert!(poll_at(s, now, tx));
+        schedule_next_tick(tx, now.wall);
+        cancel(tx);
+    });
+    rt.frame(0.);
+    assert_eq!(rt.wake_deadline(), Some(10.));
+
+    now.wall = midnight;
+    // Advance the wall clock independently of Rune's animation clock.
+    rt.set_wall_time(midnight.into());
+    rt.frame(0.);
+    rt.update(|s, tx| {
+        assert!(poll_at(s, now, tx));
+        assert!(!poll_at(s, now, tx));
+        assert!(s.storage.day(midnight.date_naive()).is_none());
+    });
+    rt.frame(0.);
+    let next = Local.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
+    assert_eq!(rt.wake_deadline(), Some((next - midnight).as_seconds_f64()));
+
+    now.wall = midnight + Duration::days(3);
+    rt.update(|s, tx| {
+        assert!(poll_at(s, now, tx));
+        assert!(!poll_at(s, now, tx));
+        assert!(!s.today.is_timer_running());
+    });
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
+use crate::core::calendar::start_of_day;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::TaskId;
 use crate::model::worktime::{TaskSnapshot, WorkTime, WorkTimeError};
@@ -51,10 +52,16 @@ struct Timer {
 pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
     pub entries: TimelineEntriesViewModel,
+    current_date: Option<NaiveDate>,
     timer: Option<Timer>,
 }
 
 impl TodayViewModel {
+    /// The first poll also needs to schedule the next local midnight.
+    pub fn update_date(&mut self, date: NaiveDate) -> bool {
+        self.current_date.replace(date) != Some(date)
+    }
+
     pub fn is_timer_running(&self) -> bool {
         self.timer.is_some()
     }
@@ -179,15 +186,6 @@ impl TodayViewModel {
         timer.last_tick = now;
         Ok(())
     }
-}
-
-fn start_of_day(date: NaiveDate) -> Option<DateTime<Local>> {
-    // In some time zones a clock change skips midnight or repeats it.
-    (0..1440).find_map(|minute| {
-        date.and_hms_opt(minute / 60, minute % 60, 0)?
-            .and_local_timezone(Local)
-            .earliest()
-    })
 }
 
 #[cfg(test)]
