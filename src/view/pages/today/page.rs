@@ -17,5 +17,11 @@ pub fn render(vm: &TodayViewModel, storage: &dyn Storage, k: &Kit) -> El {
         .child(Spacer::render(12.0))
         .child(Timeline::render(&vm.timeline, &entries))
         .child(Spacer::render(12.0))
-        .child(TimelineEntries::render(&entries))
+        .child(
+            col()
+                .w_full()
+                .grow(1.)
+                .min_h(0.)
+                .child(TimelineEntries::render(&entries)),
+        )
 }

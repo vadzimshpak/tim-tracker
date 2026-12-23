@@ -6,7 +6,6 @@ use crate::view::theme::period_color;
 use crate::viewmodel::today::{TimelineEntry, daily_duration, daily_totals};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 
-const HEIGHT: f32 = 300.0;
 const TIME_WIDTH: f32 = 148.;
 const AMOUNT_WIDTH: f32 = 108.;
 
@@ -21,14 +20,25 @@ impl TimelineEntries {
 
     pub fn render(entries: &[TimelineEntry<'_>]) -> El {
         col()
-            .key(Self::VIEWPORT)
             .w_full()
-            .h(HEIGHT)
+            .h_full()
+            .min_h(0.)
             .tweak_standard_round()
             .padding(12.0)
             .gap(8.0)
-            .scroll(ScrollSpec::default())
             .child(Self::render_total(entries))
+            .child(el().w_full().h(1.).fill(Color::WHITE.alpha(0.12)))
+            .child(Self::render_periods(entries))
+    }
+
+    fn render_periods(entries: &[TimelineEntry<'_>]) -> El {
+        col()
+            .key(Self::VIEWPORT)
+            .w_full()
+            .grow(1.)
+            .min_h(0.)
+            .gap(8.)
+            .scroll(ScrollSpec::default())
             .children(
                 entries
                     .iter()

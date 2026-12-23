@@ -2,6 +2,36 @@ use crate::state::State;
 use crate::view::navigation::Page;
 
 #[test]
+fn periods_fill_remaining_window_height() {
+    use rune::{Env, Runtime};
+
+    let viewport = |height| {
+        let state = State {
+            page: Page::Today,
+            ..State::default()
+        };
+        let mut rt = Runtime::new(
+            state,
+            crate::view::mainview::view,
+            (1000., height),
+            Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.frame(0.02);
+        let [_, y, _, h] = rt.presented("timeline_entries-viewport").unwrap().0;
+        assert!(
+            h > 0. && y + h <= height,
+            "viewport at {y} with height {h} in {height}"
+        );
+        (y, h)
+    };
+    let (top, small) = viewport(600.);
+    let (other_top, large) = viewport(900.);
+    assert_eq!(top, other_top);
+    assert!((large - small - 300.).abs() < 1.);
+}
+
+#[test]
 fn starting_timer_reveals_the_new_period_in_a_long_list() {
     use rune::{Env, Runtime};
 
@@ -29,6 +59,8 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     rt.frame(0.);
     rt.frame(0.02);
     let [_, top, _, height] = rt.presented("timeline_entries-viewport").unwrap().0;
+    let total = rt.presented("total-today").unwrap().0;
+    assert!(total[1] + total[3] < top);
     assert!(
         rt.presented("period-11")
             .is_none_or(|(rect, _)| rect[1] >= top + height)
@@ -36,6 +68,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     rt.click("timeline-play");
     rt.frame(0.1);
     let [_, y, _, h] = rt.presented("period-12").unwrap().0;
+    assert_eq!(rt.presented("total-today").unwrap().0, total);
     assert!(y >= top && y + h <= top + height + 0.1);
 }
 
