@@ -237,3 +237,7 @@ macro_rules! storage_contract {
 mod memory {
     storage_contract!(crate::storage::memory::MemoryStorage::default());
 }
+
+mod sqlite {
+    storage_contract!(crate::storage::sqlite::SqliteStorage::open(":memory:").unwrap());
+}

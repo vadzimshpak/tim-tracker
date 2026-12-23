@@ -2,6 +2,8 @@ mod backend;
 mod catalog;
 mod periods;
 mod query;
+#[cfg(test)]
+mod tests;
 use crate::core::storage::{StorageError, StorageResult};
 use rusqlite::Connection;
 use std::path::Path;
