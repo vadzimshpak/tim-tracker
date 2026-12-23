@@ -41,6 +41,14 @@ impl DashboardViewModel {
         self.period_hover = None;
     }
 
+    pub fn tick(&mut self, now: DateTime<Utc>) {
+        if let LoadState::Ready(stats) = &mut self.data
+            && let Some(current) = stats.last_mut()
+        {
+            current.tick(now);
+        }
+    }
+
     fn load(&self, storage: &dyn Storage, now: DateTime<Utc>) -> StorageResult<Vec<PeriodStats>> {
         let today = storage
             .settings()

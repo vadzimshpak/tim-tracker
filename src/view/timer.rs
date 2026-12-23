@@ -21,14 +21,13 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         let next = day.end;
         tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
     }
-    let redraw_on_midnight =
-        date_changed && matches!(s.navigation.page, Page::Settings | Page::Dashboard);
-    let refresh_today = date_changed && s.navigation.page == Page::Today;
+    let tracks_time = matches!(s.navigation.page, Page::Today | Page::Dashboard);
+    let midnight_redraw = date_changed && (tracks_time || s.navigation.page == Page::Settings);
     let Some(last) = s.today.last_tick() else {
-        if refresh_today {
+        if date_changed && tracks_time {
             s.refresh_at(now.wall);
         }
-        return refresh_today || redraw_on_midnight;
+        return midnight_redraw;
     };
     let result = s.follow_clock(now);
     if !s.today.is_timer_running() {
@@ -41,17 +40,17 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
 
         return true;
     }
-    if s.navigation.page == Page::Today {
-        if date_changed || last.to_utc() < day.start || !s.today.is_timer_running() {
-            s.refresh_at(now.wall);
-        } else {
-            s.today.tick_entries();
+    if tracks_time && (date_changed || last.to_utc() < day.start || !s.today.is_timer_running()) {
+        s.refresh_at(now.wall);
+    } else if let Some(current) = s.today.last_tick() {
+        if !tracks_time || current.timestamp() == last.timestamp() {
+            return midnight_redraw;
         }
-    }
-    if s.today.is_timer_running()
-        && (now.wall.timestamp() == last.timestamp() || s.navigation.page != Page::Today)
-    {
-        return refresh_today || redraw_on_midnight;
+        match s.navigation.page {
+            Page::Today => s.today.tick_entries(),
+            Page::Dashboard => s.dashboard.tick(current.to_utc()),
+            _ => return midnight_redraw,
+        }
     }
     tx.instant();
     true
@@ -131,4 +130,43 @@ fn polling_after_clock_change_shows_notice_outside_today() {
     rt.frame(0.1);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("app-toast").is_some());
+}
+
+#[test]
+fn dashboard_updates_active_earnings_and_splits_at_midnight() {
+    use crate::viewmodel::LoadState;
+    use chrono::{Duration, TimeZone};
+    use rune::{Env, Runtime, el};
+    let mut state = State::default();
+    let midnight = chrono::Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+    let mut clock = ClockReading::now();
+    clock.wall = (midnight - Duration::seconds(60)).with_timezone(&Local);
+    let store = state.test_storage_mut();
+    store
+        .change_timezone(chrono_tz::UTC, clock.wall.to_utc())
+        .unwrap();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    state.selection.task = Some(store.create_task(p, "Task").unwrap());
+    state.toggle_timer(clock).unwrap();
+    let mut rt = Runtime::new(state, |_, _| el(), (800., 600.), Env::new(true, 1.));
+    rt.frame(0.);
+    rt.update(|s, tx| assert!(poll_at(s, clock, tx)));
+    for (seconds, cents) in [(18, 10), (18, 20), (24, 33), (18, 43)] {
+        clock.wall += Duration::seconds(seconds);
+        clock.monotonic += std::time::Duration::from_secs(seconds as u64);
+        rt.update(|s, tx| assert!(poll_at(s, clock, tx)));
+        let vm = &rt.state.dashboard;
+        let LoadState::Ready(stats) = &vm.data else {
+            panic!("expected dashboard data")
+        };
+        assert_eq!(vm.metrics(stats).0, rust_decimal::Decimal::new(cents, 2));
+        assert_eq!(stats.last().unwrap().date, clock.wall.to_utc().date_naive());
+    }
+    rt.state.toggle_timer(clock).unwrap();
+    let vm = &rt.state.dashboard;
+    let LoadState::Ready(stats) = &vm.data else {
+        panic!("expected dashboard data")
+    };
+    assert_eq!(vm.metrics(stats).0, rust_decimal::Decimal::new(43, 2));
 }

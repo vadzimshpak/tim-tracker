@@ -25,6 +25,16 @@ pub struct PeriodStats {
     pub date: NaiveDate,
     pub work: WorkSummary,
     pub tasks: u32,
+    active: Option<(WorkSummary, crate::model::WorkTime)>,
+}
+
+impl PeriodStats {
+    pub fn tick(&mut self, now: DateTime<Utc>) {
+        if let Some((finished, period)) = &self.active {
+            self.work.clone_from(finished);
+            self.work.include(period, now);
+        }
+    }
 }
 
 pub fn load(
@@ -44,19 +54,27 @@ pub fn load(
                 date,
                 work: WorkSummary::default(),
                 tasks: 0,
+                active: None,
             });
     }
     for row in periods {
         let group = groups
             .get_mut(&grouping.key(row.day))
             .ok_or(StorageError::InvalidDay)?;
-        group.work.include(&row.period, now);
+        if row.period.is_running() {
+            group.active = Some((group.work.clone(), row.period));
+        } else {
+            group.work.include(&row.period, now);
+        }
     }
     for (date, count) in counts {
         let group = groups
             .get_mut(&grouping.key(date))
             .ok_or(StorageError::InvalidDay)?;
         group.tasks += count;
+    }
+    for group in groups.values_mut() {
+        group.tick(now);
     }
     Ok(groups.into_values().collect())
 }
