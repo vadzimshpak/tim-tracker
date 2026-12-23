@@ -35,3 +35,30 @@ fn search_selects_a_working_zone_and_locks_while_tracking() {
     rt.frame(0.7);
     assert!(!rt.state.timezone_picker.is_open());
 }
+
+#[test]
+fn timezone_text_wraps_when_the_window_narrows() {
+    let mut state = State::on_page(Page::Settings);
+    state.change_timezone(chrono_tz::America::Argentina::Buenos_Aires);
+    let mut rt = Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1400., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.1);
+    let labels = ["timezone-status", "timezone-hint"];
+    let wide = labels.map(|key| rt.presented(key).unwrap().0);
+    rt.set_viewport((560., 650.), 1.);
+    rt.frame(0.2);
+    rt.frame(0.3);
+    for (key, original) in labels.into_iter().zip(wide) {
+        let [x, _, width, height] = rt.presented(key).unwrap().0;
+        assert!(
+            width < original[2] && x + width <= 560.,
+            "{key} exceeds available width"
+        );
+        assert!(height > original[3], "{key} did not wrap");
+    }
+}

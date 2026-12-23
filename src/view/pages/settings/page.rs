@@ -45,9 +45,26 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .font(k.ty.body_medium)
                         .color(k.c.text_base),
                 )
-                .child(text(status).font(k.ty.body).color(k.c.text_muted))
+                .child(
+                    text(status)
+                        .key("timezone-status")
+                        .font(k.ty.body)
+                        .color(k.c.text_muted)
+                        .w_full()
+                        .min_w(0.)
+                        .wrap(),
+                )
                 .child(picker(s, k, overlays))
-                .child(text(hint).font(k.ty.body).color(k.c.text_muted)),
+                .child(
+                    text(hint)
+                        .key("timezone-hint")
+                        .font(k.ty.small)
+                        .color(k.c.text_muted)
+                        .opacity(0.8)
+                        .w_full()
+                        .min_w(0.)
+                        .wrap(),
+                ),
         )
 }
 
