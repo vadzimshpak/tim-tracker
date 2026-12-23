@@ -1,10 +1,13 @@
 use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
 use crate::model::money::{Currency, Money};
-use crate::model::worktime::WorkTimeId;
+use crate::model::worktime::{WorkTime, WorkTimeId};
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]
-pub struct TimelineEntriesViewModel;
+pub struct TimelineEntriesViewModel {
+    pub items: Vec<TimelineEntry>,
+    active: Option<WorkTime>,
+}
 
 pub struct TimelineEntry {
     pub id: WorkTimeId,
@@ -38,13 +41,21 @@ pub fn daily_totals(entries: &[TimelineEntry]) -> Vec<Money> {
 }
 
 impl TimelineEntriesViewModel {
-    pub fn entries_at(
-        &self,
-        storage: &dyn Storage,
-        now: DateTime<Local>,
-    ) -> StorageResult<Vec<TimelineEntry>> {
+    pub fn tick(&mut self, now: DateTime<Local>) {
+        if let (Some(period), Some(row)) = (&self.active, self.items.last_mut()) {
+            row.end = now.time();
+            row.duration = period.duration_at(now.to_utc());
+            row.earnings = period.earnings_at(now.to_utc());
+        }
+    }
+
+    pub fn load(storage: &dyn Storage, now: DateTime<Local>) -> StorageResult<Self> {
         let rows = storage.work_times(WorkTimeFilter::day(now.date_naive()))?;
-        Ok(rows
+        let active = rows
+            .last()
+            .filter(|row| row.period.is_running())
+            .map(|r| r.period.clone());
+        let items = rows
             .into_iter()
             .map(|WorkTimeRecord { period, path }| {
                 let (parents, title) = match period.task_id() {
@@ -69,6 +80,7 @@ impl TimelineEntriesViewModel {
                     earnings: period.earnings_at(now.to_utc()),
                 }
             })
-            .collect())
+            .collect();
+        Ok(Self { items, active })
     }
 }

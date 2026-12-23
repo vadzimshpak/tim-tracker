@@ -1,11 +1,11 @@
 use super::{rate_button, rename};
-use crate::model::workspace::{ItemId, Task, TaskId};
+use crate::model::workspace::{ItemId, Task, TaskId, WorkspaceParams};
 use crate::state::State;
 use crate::viewmodel::today::ClockReading;
 use rune::{Cursor, El, Tx, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, glyphs};
 
-pub fn render(task: &Task, s: &State, k: &Kit) -> El {
+pub fn render(task: &Task, parent: WorkspaceParams, s: &State, k: &Kit) -> El {
     if task.completed {
         return archived_row(task, k);
     }
@@ -40,10 +40,11 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
         .border(1., border)
         .child(icon(glyph, 16.).color(color))
         .child(title.render(k.ty.body, k).grow(1.).min_w(0.))
-        .children(match s.storage.task_params(task.id) {
-            Ok(rate) => rate.map(|p| rate_button::render(item, &p, k)),
-            Err(e) => Some(rune::text(e.to_string())),
-        })
+        .children(Some(rate_button::render(
+            item,
+            &task.params.resolve(parent),
+            k,
+        )))
         .children(title.button(k))
         .children((!title.is_editing()).then(|| complete_button(id, k)));
     if title.is_editing() {
@@ -61,6 +62,7 @@ pub fn render(task: &Task, s: &State, k: &Kit) -> El {
             if !s.today.is_timer_running() {
                 crate::view::timer::cancel(tx);
             }
+            s.refresh();
             tx.instant();
         })
 }
@@ -78,6 +80,7 @@ fn complete_button(id: TaskId, k: &Kit) -> El {
             if !s.today.is_timer_running() {
                 crate::view::timer::cancel(tx);
             }
+            s.refresh();
             tx.instant();
         })
         .build(k)

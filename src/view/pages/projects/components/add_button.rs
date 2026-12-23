@@ -26,6 +26,7 @@ pub fn render(kind: &str, height: f32, k: &Kit) -> El {
                 s.report_storage_error(&error);
                 return;
             }
+            s.refresh();
             tx.instant();
             tx.scroll_into_view(key.clone());
         })

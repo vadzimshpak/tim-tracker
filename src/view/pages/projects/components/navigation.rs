@@ -8,6 +8,7 @@ pub(super) fn navigate(element: El, level: ProjectLevel) -> El {
         .role("button")
         .on_press(move |s: &mut State, tx: &mut Tx| {
             s.projects = level;
+            s.refresh();
             tx.instant();
         })
 }

@@ -304,7 +304,7 @@ mod tests {
         vm.toggle_timer(&mut storage, task, clock(live)).unwrap();
         for seconds in [1, 2] {
             let now = live + Duration::seconds(seconds);
-            let entries: Vec<_> = vm.entries.entries_at(&storage, now).unwrap();
+            let entries: Vec<_> = TimelineEntriesViewModel::load(&storage, now).unwrap().items;
             assert_eq!(
                 daily_duration(&entries),
                 Duration::minutes(65) + Duration::seconds(seconds)
@@ -330,11 +330,21 @@ mod tests {
         vm.toggle_timer(&mut storage, task, clock(start + Duration::seconds(2)))
             .unwrap();
         let now = start + Duration::seconds(3);
+        let mut cached =
+            TimelineEntriesViewModel::load(&storage, start + Duration::seconds(2)).unwrap();
+        cached.tick(now);
+        assert_eq!(cached.items[0].end, (start + Duration::seconds(1)).time());
+        assert_eq!(cached.items[1].end, now.time());
+        assert_eq!(cached.items[1].duration, Duration::seconds(1));
+        assert_eq!(
+            daily_totals(&cached.items),
+            [Money::from_cents(2, Currency::Usd)]
+        );
         for running in [true, false] {
             if !running {
                 vm.stop_timer(&mut storage, clock(now)).unwrap();
             }
-            let entries: Vec<_> = vm.entries.entries_at(&storage, now).unwrap();
+            let entries: Vec<_> = TimelineEntriesViewModel::load(&storage, now).unwrap().items;
             assert_eq!(entries.len(), 2);
             assert!(
                 entries
@@ -370,10 +380,10 @@ mod tests {
             clock(start + Duration::minutes(2)),
         )
         .unwrap();
-        let entries: Vec<_> = vm
-            .entries
-            .entries_at(&storage, start + Duration::minutes(3))
-            .unwrap();
+        let entries: Vec<_> =
+            TimelineEntriesViewModel::load(&storage, start + Duration::minutes(3))
+                .unwrap()
+                .items;
         assert_eq!(entries[0].earnings, Money::ZERO_USD);
         assert_eq!(
             daily_totals(&entries),
@@ -397,10 +407,9 @@ mod tests {
             )
             .unwrap();
 
-        let live = vm
-            .entries
-            .entries_at(&storage, start + Duration::minutes(15))
+        let live = TimelineEntriesViewModel::load(&storage, start + Duration::minutes(15))
             .unwrap()
+            .items
             .into_iter()
             .next()
             .unwrap();
@@ -419,10 +428,9 @@ mod tests {
         vm.toggle_timer(&mut storage, task, clock(start + Duration::hours(1)))
             .unwrap();
 
-        let mut entries = vm
-            .entries
-            .entries_at(&storage, start + Duration::minutes(90))
+        let mut entries = TimelineEntriesViewModel::load(&storage, start + Duration::minutes(90))
             .unwrap()
+            .items
             .into_iter();
         let stopped = entries.next().unwrap();
         assert_eq!(
@@ -447,10 +455,9 @@ mod tests {
         vm.follow_clock(&mut storage, clock(start + Duration::minutes(1)))
             .unwrap();
         assert_eq!(vm.timeline.selected_minute(), 556);
-        let entry = vm
-            .entries
-            .entries_at(&storage, start + Duration::minutes(1))
+        let entry = TimelineEntriesViewModel::load(&storage, start + Duration::minutes(1))
             .unwrap()
+            .items
             .into_iter()
             .next()
             .unwrap();

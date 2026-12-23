@@ -20,6 +20,9 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     }
     let refresh_today = date_changed && s.page == Page::Today;
     let Some(last) = s.today.last_tick() else {
+        if refresh_today {
+            s.refresh_at(now.wall);
+        }
         return refresh_today;
     };
     let result = s.today.follow_clock(s.storage.as_mut(), now);
@@ -32,6 +35,13 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         eprintln!("Timer update failed: {error:?}");
 
         return true;
+    }
+    if s.page == Page::Today {
+        if date_changed || !s.today.is_timer_running() {
+            s.refresh_at(now.wall);
+        } else if let Some(tick) = s.today.last_tick() {
+            s.today.entries.tick(tick);
+        }
     }
     if s.today.is_timer_running()
         && (now.wall.timestamp() == last.timestamp() || s.page != Page::Today)

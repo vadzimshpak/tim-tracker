@@ -50,6 +50,7 @@ fn render_sidebar_row(s: &State, page: Page, k: &Kit, compact: bool) -> El {
     let select = move |s: &mut State, tx: &mut Tx| {
         tx.instant();
         s.page = page;
+        s.refresh();
     };
     let side = k.text_size(36.);
     let symbol = icon(glyph, k.text_size(16.)).color(accent);

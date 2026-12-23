@@ -703,9 +703,9 @@ mod tests {
         add_two_periods(storage.today_mut(), FIRST, FIRST);
         storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
-            TimelineEntriesViewModel
-                .entries_at(&storage, Local::now())
+            TimelineEntriesViewModel::load(&storage, Local::now())
                 .unwrap()
+                .items
                 .into_iter()
                 .map(|entry| (entry.parents, entry.title))
                 .eq(std::iter::repeat_n(
@@ -736,9 +736,9 @@ mod tests {
             .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
             .unwrap();
         assert!(
-            TimelineEntriesViewModel
-                .entries_at(&storage, Local::now())
+            TimelineEntriesViewModel::load(&storage, Local::now())
                 .unwrap()
+                .items
                 .into_iter()
                 .map(|entry| entry.title)
                 .eq(["Unknown task"])
@@ -750,9 +750,9 @@ mod tests {
         let storage = MemoryStorage::new();
         assert!(storage.today().unwrap().is_none());
         assert_eq!(
-            TimelineEntriesViewModel
-                .entries_at(&storage, Local::now())
+            TimelineEntriesViewModel::load(&storage, Local::now())
                 .unwrap()
+                .items
                 .len(),
             0
         );
@@ -802,9 +802,9 @@ mod tests {
         let store: &mut dyn Storage = &mut storage;
         assert_eq!(store.today().unwrap().unwrap().date(), today);
         assert!(
-            TimelineEntriesViewModel
-                .entries_at(store, Local::now())
+            TimelineEntriesViewModel::load(store, Local::now())
                 .unwrap()
+                .items
                 .into_iter()
                 .map(|entry| entry.title)
                 .eq(["First", "Second"])

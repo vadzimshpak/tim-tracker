@@ -1,9 +1,9 @@
 use super::components::{
     add_button, breadcrumbs, project_card, rate_dialog, task_row, workspace_card,
 };
-use crate::model::workspace::{ProjectId, WorkspaceId};
+use crate::model::workspace::{Task, WorkspaceParams};
 use crate::state::State;
-use crate::viewmodel::projects::ProjectLevel;
+use crate::viewmodel::projects::{ProjectData, ProjectLevel};
 use rune::{El, ScrollSpec, TextStyle, col, el, text};
 use rune_kit::Kit;
 
@@ -12,11 +12,48 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         rate_dialog::render(draft, k, overlays);
     }
     let level = s.projects;
-    let (heading, items) = match level {
-        ProjectLevel::Workspaces => ("Workspaces", workspaces(s, k)),
-        ProjectLevel::Projects(id) => ("Projects", projects(s, id, k)),
-        ProjectLevel::Tasks(id) => ("Tasks", tasks(s, id, false, k)),
-        ProjectLevel::Archive(id) => ("Completed tasks", tasks(s, id, true, k)),
+    let (heading, items) = match &s.project_data {
+        ProjectData::Workspaces(spaces) => (
+            "Workspaces",
+            grid(
+                spaces
+                    .iter()
+                    .map(|w| workspace_card::render(w, s.rename.as_ref(), k)),
+                "workspace",
+                k,
+            ),
+        ),
+        ProjectData::Projects {
+            workspace,
+            projects,
+        } => (
+            "Projects",
+            grid(
+                projects
+                    .iter()
+                    .map(|p| project_card::render(p, workspace.params, s, k)),
+                "project",
+                k,
+            ),
+        ),
+        ProjectData::Tasks {
+            workspace,
+            project,
+            tasks,
+        } => {
+            let archived = matches!(level, ProjectLevel::Archive(_));
+            let heading = if archived { "Completed tasks" } else { "Tasks" };
+            (
+                heading,
+                task_list(
+                    s,
+                    tasks,
+                    project.params.resolve(workspace.params),
+                    archived,
+                    k,
+                ),
+            )
+        }
     };
     col()
         .w_full()
@@ -24,7 +61,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         .px(24.)
         .py(16.)
         .gap(16.)
-        .children(breadcrumbs::render(level, s.storage.as_ref(), k))
+        .children(breadcrumbs::render(level, &s.project_data, k))
         .child(
             text(heading)
                 .key("projects-heading")
@@ -46,41 +83,15 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         )
 }
 
-fn workspaces(s: &State, k: &Kit) -> El {
-    let mut spaces = match s.storage.workspaces() {
-        Ok(data) => data,
-        Err(e) => return text(e.to_string()),
-    };
-    spaces.sort_unstable_by_key(|w| w.id.0);
-    let cards = spaces
-        .iter()
-        .map(|w| workspace_card::render(w, s.rename.as_ref(), k));
-    grid(cards, "workspace", k)
-}
-
-fn projects(s: &State, id: WorkspaceId, k: &Kit) -> El {
-    let mut projects = match s.storage.projects_by_workspace(id) {
-        Ok(data) => data,
-        Err(e) => return text(e.to_string()),
-    };
-    projects.sort_unstable_by_key(|p| p.id.0);
-    let cards = projects.iter().map(|p| project_card::render(p, s, k));
-    grid(cards, "project", k)
-}
-
-fn tasks(s: &State, id: ProjectId, archived: bool, k: &Kit) -> El {
-    let mut tasks = match s.storage.tasks_by_project(id) {
-        Ok(data) => data,
-        Err(e) => return text(e.to_string()),
-    };
-    tasks.retain(|task| task.completed == archived);
+fn task_list(s: &State, tasks: &[Task], parent: WorkspaceParams, archived: bool, k: &Kit) -> El {
     if archived && tasks.is_empty() {
         return text("No completed tasks yet")
             .key("archive-empty")
             .color(k.c.text_muted);
     }
-    tasks.sort_unstable_by_key(|t| t.id.0);
-    let rows = tasks.iter().map(|task| task_row::render(task, s, k));
+    let rows = tasks
+        .iter()
+        .map(|task| task_row::render(task, parent, s, k));
     col()
         .w_full()
         .gap(8.)

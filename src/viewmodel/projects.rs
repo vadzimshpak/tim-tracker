@@ -1,5 +1,5 @@
-use crate::core::storage::{Storage, StorageResult};
-use crate::model::workspace::{ProjectId, WorkspaceId};
+use crate::core::storage::{Storage, StorageError, StorageResult};
+use crate::model::workspace::{Project, ProjectId, Task, Workspace, WorkspaceId};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectLevel {
@@ -10,7 +10,68 @@ pub enum ProjectLevel {
     Archive(ProjectId),
 }
 
+pub enum ProjectData {
+    Workspaces(Vec<Workspace>),
+    Projects {
+        workspace: Workspace,
+        projects: Vec<Project>,
+    },
+    Tasks {
+        workspace: Workspace,
+        project: Project,
+        tasks: Vec<Task>,
+    },
+}
+
+impl ProjectData {
+    pub fn path(&self) -> Option<(&Workspace, Option<&Project>)> {
+        match self {
+            Self::Workspaces(_) => None,
+            Self::Projects { workspace, .. } => Some((workspace, None)),
+            Self::Tasks {
+                workspace, project, ..
+            } => Some((workspace, Some(project))),
+        }
+    }
+}
+
 impl ProjectLevel {
+    pub fn load(self, storage: &dyn Storage) -> StorageResult<ProjectData> {
+        let workspace = |id| {
+            storage
+                .workspace(id)?
+                .ok_or(StorageError::MissingWorkspace(id))
+        };
+        Ok(match self {
+            Self::Workspaces => {
+                let mut spaces = storage.workspaces()?;
+                spaces.sort_unstable_by_key(|w| w.id.0);
+                ProjectData::Workspaces(spaces)
+            }
+            Self::Projects(id) => {
+                let mut projects = storage.projects_by_workspace(id)?;
+                projects.sort_unstable_by_key(|p| p.id.0);
+                ProjectData::Projects {
+                    workspace: workspace(id)?,
+                    projects,
+                }
+            }
+            Self::Tasks(id) | Self::Archive(id) => {
+                let project = storage
+                    .project(id)?
+                    .ok_or(StorageError::MissingProject(id))?;
+                let mut tasks = storage.tasks_by_project(id)?;
+                tasks.retain(|t| t.completed == matches!(self, Self::Archive(_)));
+                tasks.sort_unstable_by_key(|t| t.id.0);
+                ProjectData::Tasks {
+                    workspace: workspace(project.workspace_id)?,
+                    project,
+                    tasks,
+                }
+            }
+        })
+    }
+
     pub fn add(self, storage: &mut dyn Storage) -> StorageResult<()> {
         match self {
             Self::Workspaces => {

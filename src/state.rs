@@ -1,10 +1,10 @@
 pub(crate) mod rate;
 use crate::core::storage::Storage;
-use crate::model::workspace::{ItemId, TaskId};
+use crate::model::workspace::{ItemId, TaskId, WorkspaceParams};
 use crate::storage::memory::MemoryStorage;
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
-use crate::viewmodel::projects::ProjectLevel;
+use crate::viewmodel::projects::{ProjectData, ProjectLevel};
 use crate::viewmodel::today::{ClockReading, TimerError, TodayViewModel};
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
@@ -14,7 +14,16 @@ pub(crate) struct RenameDraft {
     pub editor: TextEdit,
 }
 
+#[derive(Default)]
+pub(crate) struct Selection {
+    pub path: Option<[String; 3]>,
+    pub rate: Option<WorkspaceParams>,
+}
+
 pub struct State {
+    pub(crate) data_unavailable: bool,
+    pub(crate) selection: Selection,
+    pub(crate) project_data: ProjectData,
     pub(crate) notice: Option<Notice>,
     pub(crate) rate: Option<rate::RateDraft>,
     pub(crate) rename: Option<RenameDraft>,
@@ -27,6 +36,46 @@ pub struct State {
 }
 
 impl State {
+    pub(crate) fn refresh(&mut self) {
+        let now = self.today.last_tick().unwrap_or_else(chrono::Local::now);
+        self.refresh_at(now);
+    }
+
+    pub(crate) fn refresh_at(&mut self, now: chrono::DateTime<chrono::Local>) {
+        if let Err(error) = self.load_page(now) {
+            self.selection = Selection::default();
+            self.project_data = ProjectData::Workspaces(Vec::new());
+            self.today.entries = Default::default();
+            self.data_unavailable = true;
+            self.report_storage_error(&error);
+        } else {
+            self.data_unavailable = false;
+        }
+    }
+
+    fn load_page(
+        &mut self,
+        now: chrono::DateTime<chrono::Local>,
+    ) -> crate::core::storage::StorageResult<()> {
+        let storage = self.storage.as_ref();
+        self.selection = match self.selected_task {
+            Some(id) => Selection {
+                path: storage.task_path(id)?,
+                rate: storage.task_params(id)?,
+            },
+            None => Selection::default(),
+        };
+        match self.page {
+            Page::Projects => self.project_data = self.projects.load(storage)?,
+            Page::Today => {
+                self.today.entries =
+                    crate::viewmodel::today::TimelineEntriesViewModel::load(storage, now)?
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub(crate) fn report_storage_error(&mut self, error: &crate::core::storage::StorageError) {
         self.notice = Some(Notice::new("Storage error", error.to_string()));
     }
@@ -86,6 +135,9 @@ impl State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            data_unavailable: false,
+            selection: Selection::default(),
+            project_data: ProjectData::Workspaces(Vec::new()),
             notice: None,
             rate: None,
             rename: None,

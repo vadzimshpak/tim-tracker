@@ -97,6 +97,7 @@ impl<'a> Title<'a> {
                     _ => return false,
                 }
                 s.rename = None;
+                s.refresh();
                 tx.instant();
                 true
             })

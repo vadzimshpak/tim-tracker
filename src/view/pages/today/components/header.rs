@@ -84,6 +84,7 @@ impl Header {
             eprintln!("Timer toggle failed: {error:?}");
             return;
         }
+        s.refresh();
         if s.today.is_timer_running() {
             TimelineEntries::scroll_to_latest(tx);
             timer::schedule_next_tick(tx, now.wall);

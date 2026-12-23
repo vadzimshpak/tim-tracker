@@ -153,7 +153,10 @@ fn save(s: &mut State, tx: &mut Tx) {
         return;
     };
     match draft.save(s.storage.as_mut()) {
-        Ok(()) => close(s),
+        Ok(()) => {
+            close(s);
+            s.refresh();
+        }
         Err(StorageError::InvalidRate) => {
             draft.error = Some("Enter a nonnegative rate with up to 2 decimal places.")
         }

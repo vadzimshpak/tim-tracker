@@ -45,6 +45,10 @@ pub enum ParamOverride<T> {
 }
 
 impl<T: Copy> ParamOverride<T> {
+    pub fn resolve(&self, parent: T) -> T {
+        self.custom().unwrap_or(parent)
+    }
+
     pub fn custom(&self) -> Option<T> {
         match self {
             Self::Inherit => None,

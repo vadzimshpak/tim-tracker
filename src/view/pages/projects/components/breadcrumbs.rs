@@ -1,6 +1,6 @@
 use super::navigation::navigate;
-use crate::core::storage::Storage;
 use crate::state::State;
+use crate::viewmodel::projects::ProjectData;
 use crate::viewmodel::projects::ProjectLevel;
 use rune::{El, Icon, Tx, el, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, glyphs};
@@ -11,22 +11,9 @@ static ARCHIVE: Icon = Icon {
     body: r#"<path d="M1.5 2h13v3.5h-13zM2.5 5.5V14h11V5.5M6.5 8.5h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-pub fn render(level: ProjectLevel, storage: &dyn Storage, k: &Kit) -> Option<El> {
-    let (workspace_id, project) = match level {
-        ProjectLevel::Workspaces => return None,
-        ProjectLevel::Projects(id) => (id, None),
-        ProjectLevel::Tasks(id) | ProjectLevel::Archive(id) => {
-            let project = match storage.project(id) {
-                Ok(value) => value?,
-                Err(e) => return Some(text(e.to_string())),
-            };
-            (project.workspace_id, Some(project))
-        }
-    };
-    let workspace = match storage.workspace(workspace_id) {
-        Ok(value) => value?,
-        Err(e) => return Some(text(e.to_string())),
-    };
+pub fn render(level: ProjectLevel, data: &ProjectData, k: &Kit) -> Option<El> {
+    let (workspace, project) = data.path()?;
+    let workspace_id = workspace.id;
     let link = |title: &str| {
         text(title.to_owned())
             .font(k.ty.body)
@@ -78,6 +65,7 @@ fn archive_button(id: crate::model::workspace::ProjectId, open: bool, k: &Kit) -
         .label(label)
         .on_press(move |s: &mut State, tx: &mut Tx| {
             s.projects = target;
+            s.refresh();
             tx.instant();
         })
         .build(k)

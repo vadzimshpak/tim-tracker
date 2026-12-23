@@ -10,25 +10,14 @@ pub(crate) use sidebar::install_icons;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
-    let selected = s
-        .selected_task
-        .map(|id| -> crate::core::storage::StorageResult<_> {
-            Ok((s.storage.task_path(id)?, s.storage.task_params(id)?))
-        })
-        .transpose();
-    let path = match selected {
-        Ok(selected) => {
-            let (path, rate) = selected.unwrap_or_default();
-            workspace_path::render(
-                path.as_ref()
-                    .map(|names| names.each_ref().map(String::as_str)),
-                rate.as_ref(),
-                &k,
-            )
-        }
-        Err(error) => rune::text(error.to_string()),
-    };
-
+    let path = workspace_path::render(
+        s.selection
+            .path
+            .as_ref()
+            .map(|names| names.each_ref().map(String::as_str)),
+        s.selection.rate.as_ref(),
+        &k,
+    );
     let mut overlays = Vec::new();
     let main = row()
         .w_full()
@@ -115,6 +104,7 @@ fn workspace_path_stays_at_the_top_right_when_sidebar_toggles() {
         storage
             .rename(ItemId::Task(TaskId(1)), &"Long task name ".repeat(30))
             .unwrap();
+        s.refresh();
         tx.instant();
     });
     rt.frame(3.);

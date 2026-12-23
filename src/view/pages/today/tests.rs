@@ -48,6 +48,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
             .finish_work_time(id, at + chrono::Duration::seconds(1))
             .unwrap();
     }
+    state.refresh();
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
