@@ -1,7 +1,3 @@
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Dashboard integration follows in the next step")
-)]
 pub mod series;
 
 use crate::model::{Money, WorkTime};
@@ -20,6 +16,17 @@ impl WorkSummary {
         if period.hourly_rate().is_some() {
             period.earnings_at(now).accumulate(&mut self.totals);
         }
+    }
+
+    pub fn amount(&self, currency: crate::model::Currency) -> rust_decimal::Decimal {
+        self.totals
+            .iter()
+            .find(|m| m.currency() == currency)
+            .map_or(rust_decimal::Decimal::ZERO, |m| m.amount())
+    }
+
+    pub fn currencies(&self) -> impl Iterator<Item = crate::model::Currency> + '_ {
+        self.totals.iter().map(|m| m.currency())
     }
 
     pub fn earnings(&self) -> &[Money] {

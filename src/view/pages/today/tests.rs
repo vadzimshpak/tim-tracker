@@ -269,7 +269,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
 }
 
 fn start_with_storage(storage: crate::storage::memory::MemoryStorage) -> rune::Runtime<State> {
-    let mut state = State::with_storage(Box::new(storage));
+    let mut state = State::unloaded(Box::new(storage));
     state.navigation.page = Page::Today;
     let mut rt = rune::Runtime::new(
         state,

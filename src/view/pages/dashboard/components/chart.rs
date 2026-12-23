@@ -1,8 +1,10 @@
+use crate::model::Currency;
 use crate::state::State;
 use crate::viewmodel::dashboard::{DashboardViewModel, Grouping, PeriodStats};
 use rune::{Color, El, Shape, canvas, el, text};
 use rune::{Curve, Easing, TextStyle, Tx, col, row};
 use rune_kit::Kit;
+use rust_decimal::{Decimal, prelude::ToPrimitive};
 
 const HEIGHT: f32 = 180.;
 const STEPS: u32 = 4;
@@ -20,7 +22,7 @@ fn bar(shape: Shape, x: f32, width: f32, fraction: f32, color: Color) -> Shape {
     if fraction <= 0. {
         return shape;
     }
-    let height = (fraction * HEIGHT).max(1.);
+    let height = (fraction * HEIGHT).clamp(1., HEIGHT);
     shape.rounded_rect(
         [x, HEIGHT - height, width, height],
         3_f32.min(width / 2.).min(height / 2.),
@@ -45,11 +47,16 @@ fn tasks_color() -> Color {
     Color::srgb(0x73ABFF)
 }
 
-pub(crate) fn metrics((usd, count): (u32, u32), k: &Kit) -> El {
+pub(crate) fn metrics((amount, count): (Decimal, u64), currency: Currency, k: &Kit) -> El {
     row()
         .key("dashboard-metrics")
         .gap(24.)
-        .child(metric("Earnings", format!("${usd}"), earnings_color(), k))
+        .child(metric(
+            "Earnings",
+            format!("{}{amount:.2}", currency.symbol()),
+            earnings_color(),
+            k,
+        ))
         .child(metric("Tasks done", count.to_string(), tasks_color(), k))
 }
 
@@ -80,6 +87,7 @@ fn plot(
         Grouping::Months => (1000, 30, "%b"),
         Grouping::Years => (10000, 300, "%Y"),
     };
+    let currency = vm.currency(stats);
     let width = vm.chart_width;
     let hovered = vm.hovered_index.filter(|&index| index < stats.len());
     let mut pairs = Vec::with_capacity(stats.len());
@@ -94,9 +102,9 @@ fn plot(
             label(
                 k,
                 if usd_step >= 1000 && i > 0 {
-                    format!("${}k", i * usd_step / 1000)
+                    format!("{}{}k", currency.symbol(), i * usd_step / 1000)
                 } else {
-                    format!("${}", i * usd_step)
+                    format!("{}{}", currency.symbol(), i * usd_step)
                 },
                 24.,
                 y,
@@ -118,7 +126,8 @@ fn plot(
         } else {
             1.
         };
-        let usd_height = period.usd as f32 / (STEPS * usd_step) as f32;
+        let usd_height =
+            period.work.amount(currency).to_f32().unwrap_or_default() / (STEPS * usd_step) as f32;
         let task_height = period.tasks as f32 / (STEPS * task_step) as f32;
         let pair = bar(
             Shape::with_capacity(2),

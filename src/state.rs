@@ -67,6 +67,7 @@ impl State {
         }
         let storage = self.storage.as_ref();
         match self.navigation.page {
+            Page::Dashboard => self.dashboard.refresh(storage, now.to_utc()),
             Page::Projects => self.projects.refresh(storage),
             Page::Today => self.today.refresh_entries(storage, now),
             _ => {}
@@ -78,6 +79,12 @@ impl State {
     }
 
     pub(crate) fn with_storage(storage: Box<dyn Storage>) -> Self {
+        let mut state = Self::unloaded(storage);
+        state.refresh();
+        state
+    }
+
+    pub(crate) fn unloaded(storage: Box<dyn Storage>) -> Self {
         Self {
             selection: SelectionState::default(),
             notice: None,

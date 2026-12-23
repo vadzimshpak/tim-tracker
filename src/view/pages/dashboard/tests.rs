@@ -63,8 +63,22 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
 
 #[test]
 fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
+    use crate::core::storage::Storage;
+    use chrono::{Duration, Local, Utc};
+    let mut store = crate::storage::memory::MemoryStorage::default();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    let t = store.create_task(p, "Task").unwrap();
+    let now = Utc::now();
+    let yesterday =
+        (store.settings().day(now).unwrap().start - Duration::hours(2)).with_timezone(&Local);
+    let id = store.start_work_time(Some(t), yesterday).unwrap();
+    store
+        .finish_work_time(id, yesterday + Duration::hours(1))
+        .unwrap();
+    store.complete_task(t, now.with_timezone(&Local)).unwrap();
     let mut rt = Runtime::new(
-        State::default(),
+        State::with_storage(Box::new(store)),
         crate::view::mainview::view,
         (1000., 650.),
         Env::new(true, 1.),
@@ -75,15 +89,22 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
     choose_period(&mut rt, "range-30");
     rt.frame(0.2);
     rt.frame(1.);
-    let days = Period::ThirtyDays.demo(chrono::Utc::now().date_naive());
-    let totals = rt.state.dashboard.metrics(&days);
+    let metrics = |rt: &Runtime<State>| {
+        let vm = &rt.state.dashboard;
+        let crate::viewmodel::LoadState::Ready(stats) = &vm.data else {
+            panic!("expected dashboard data")
+        };
+        vm.metrics(stats)
+    };
+    let totals = metrics(&rt);
+    assert_eq!(totals, (20.into(), 1));
     let alpha = |rt: &Runtime<State>, key| rt.presented(key).unwrap().1;
     assert_eq!(alpha(&rt, "date-28"), 0.);
     let [x, y, w, h] = rt.presented("bars-28").unwrap().0;
     rt.pointer_move(x + w * 0.25, y + h - 5.);
     rt.frame(0.016);
     rt.frame(0.04);
-    assert_eq!(rt.state.dashboard.metrics(&days), (190, 5));
+    assert_eq!(metrics(&rt), (20.into(), 0));
     assert!((0.01..0.99).contains(&alpha(&rt, "date-28")));
     let mut dimmed = alpha(&rt, "bars-27");
     assert!((0.13..0.99).contains(&dimmed));
@@ -95,14 +116,14 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
         assert!(current <= dimmed + 0.001);
         dimmed = current;
     }
-    assert_eq!(rt.state.dashboard.metrics(&days), (75, 4));
+    assert_eq!(metrics(&rt), (0.into(), 1));
     rt.frame(0.3);
     assert_eq!(alpha(&rt, "date-29"), 1.);
     assert_eq!(alpha(&rt, "date-28"), 0.);
     rt.pointer_move(0., 0.);
     rt.frame(0.016);
     assert_eq!(rt.state.dashboard.hovered_index, None);
-    assert_eq!(rt.state.dashboard.metrics(&days), totals);
+    assert_eq!(metrics(&rt), totals);
     rt.frame(0.3);
     assert_eq!(alpha(&rt, "bars-27"), 1.);
     assert!(rt.key_warnings().unwrap().is_empty());

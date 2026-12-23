@@ -27,7 +27,7 @@ pub(crate) fn grouping_picker(current: Grouping, k: &Kit) -> El {
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     s.dashboard.grouping = value;
                     s.dashboard.period_hover = None;
-                    s.dashboard.hovered_index = None;
+                    s.refresh();
                     tx.instant();
                 });
             let button = if selected {
@@ -123,7 +123,7 @@ fn period_item(period: Period, title: &str, selected: bool, k: &Kit) -> El {
         .on_press(move |s: &mut State, tx: &mut Tx| {
             s.dashboard.range = period;
             s.dashboard.period_hover = None;
-            s.dashboard.hovered_index = None;
+            s.refresh();
             tx.instant();
         })
 }

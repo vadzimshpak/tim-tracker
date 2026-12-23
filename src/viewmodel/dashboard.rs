@@ -1,8 +1,15 @@
-pub use crate::core::statistics::series::Grouping;
-use chrono::{Datelike, Duration, NaiveDate};
-
+use super::LoadState;
+pub use crate::core::statistics::series::{Grouping, PeriodStats};
+use crate::core::{
+    statistics::series,
+    storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeScope},
+};
+use crate::model::Currency;
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use rust_decimal::Decimal;
 #[derive(Default)]
 pub struct DashboardViewModel {
+    pub data: LoadState<Vec<PeriodStats>>,
     pub range: Period,
     pub grouping: Grouping,
     pub chart_width: f32,
@@ -17,39 +24,59 @@ pub enum PeriodHover {
 }
 
 impl DashboardViewModel {
-    pub fn demo(&self, today: NaiveDate) -> Vec<PeriodStats> {
+    pub fn refresh(&mut self, storage: &dyn Storage, now: DateTime<Utc>) {
+        self.data = self.load(storage, now).into();
+        self.hovered_index = None;
+        self.period_hover = None;
+    }
+
+    fn load(&self, storage: &dyn Storage, now: DateTime<Utc>) -> StorageResult<Vec<PeriodStats>> {
+        let today = storage
+            .settings()
+            .day(now)
+            .ok_or(StorageError::InvalidDay)?
+            .date;
+        let from = self.start(today).ok_or(StorageError::InvalidDateRange)?;
+        series::load(
+            storage,
+            WorkTimeFilter {
+                from,
+                to: today,
+                scope: WorkTimeScope::All,
+            },
+            self.grouping,
+            now,
+        )
+    }
+
+    fn start(&self, today: NaiveDate) -> Option<NaiveDate> {
         match self.grouping {
-            Grouping::Days => self.range.demo(today),
-            Grouping::Months => (1..=today.month())
-                .map(|month| demo_month(today.year(), month, today))
-                .collect(),
-            Grouping::Years => (today.year() - 4..=today.year())
-                .map(|year| {
-                    let mut total = demo_month(year, 1, today);
-                    let last = if year == today.year() {
-                        today.month()
-                    } else {
-                        12
-                    };
-                    for month in 2..=last {
-                        let stats = demo_month(year, month, today);
-                        total.usd += stats.usd;
-                        total.tasks += stats.tasks;
-                    }
-                    total
-                })
-                .collect(),
+            Grouping::Days => today.checked_sub_signed(Duration::days(self.range.days(today) - 1)),
+            Grouping::Months => today.with_ordinal(1),
+            Grouping::Years => NaiveDate::from_ymd_opt(today.year() - 4, 1, 1),
         }
     }
 
-    pub fn metrics(&self, stats: &[PeriodStats]) -> (u32, u32) {
-        match self.hovered_index.and_then(|index| stats.get(index)) {
-            Some(period) => (period.usd, period.tasks),
-            None => PeriodStats::totals(stats),
-        }
+    pub fn currency(&self, stats: &[PeriodStats]) -> Currency {
+        stats
+            .iter()
+            .flat_map(|p| p.work.currencies())
+            .min()
+            .unwrap_or(Currency::Usd)
+    }
+
+    pub fn metrics(&self, stats: &[PeriodStats]) -> (Decimal, u64) {
+        let currency = self.currency(stats);
+        let selected = self
+            .hovered_index
+            .and_then(|i| stats.get(i))
+            .map_or(stats, std::slice::from_ref);
+        (
+            selected.iter().map(|p| p.work.amount(currency)).sum(),
+            selected.iter().map(|p| u64::from(p.tasks)).sum(),
+        )
     }
 }
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Period {
     #[default]
@@ -68,154 +95,36 @@ impl Period {
         Self::CurrentMonth,
     ];
 
-    pub fn days(self, today: NaiveDate) -> usize {
+    pub fn days(self, today: NaiveDate) -> i64 {
         match self {
             Self::Week => 7,
             Self::TwoWeeks => 14,
             Self::ThirtyDays => 30,
-            Self::CurrentMonth => today.day() as usize,
+            Self::CurrentMonth => i64::from(today.day()),
         }
     }
-
-    pub fn demo(self, today: NaiveDate) -> Vec<PeriodStats> {
-        // Oldest to newest, in whole USD and completed tasks.
-        const SAMPLE: [(u32, u32); 31] = [
-            (120, 4),
-            (80, 3),
-            (105, 5),
-            (125, 3),
-            (95, 4),
-            (160, 6),
-            (50, 1),
-            (0, 0),
-            (145, 4),
-            (90, 2),
-            (175, 7),
-            (120, 3),
-            (150, 5),
-            (60, 3),
-            (0, 0),
-            (105, 6),
-            (180, 5),
-            (125, 4),
-            (150, 7),
-            (95, 2),
-            (40, 1),
-            (0, 0),
-            (125, 4),
-            (95, 3),
-            (135, 4),
-            (85, 5),
-            (175, 6),
-            (110, 2),
-            (155, 7),
-            (190, 5),
-            (75, 4),
-        ];
-        let length = self.days(today);
-        SAMPLE[SAMPLE.len() - length..]
-            .iter()
-            .enumerate()
-            .map(|(i, &(usd, tasks))| PeriodStats {
-                date: today - Duration::days((length - 1 - i) as i64),
-                usd,
-                tasks,
-            })
-            .collect()
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct PeriodStats {
-    pub date: NaiveDate,
-    pub usd: u32,
-    pub tasks: u32,
-}
-
-impl PeriodStats {
-    pub fn totals(days: &[Self]) -> (u32, u32) {
-        (
-            days.iter().map(|d| d.usd).sum(),
-            days.iter().map(|d| d.tasks).sum(),
-        )
-    }
-}
-
-// Only the current month needs daily detail. Earlier months use sample totals.
-fn demo_month(year: i32, month: u32, today: NaiveDate) -> PeriodStats {
-    let date = NaiveDate::from_ymd_opt(year, month, 1).expect("valid calendar month");
-    let (usd, tasks) = if year == today.year() && month == today.month() {
-        PeriodStats::totals(&Period::CurrentMonth.demo(today))
-    } else {
-        const MONTHS: [(u32, u32); 12] = [
-            (2350, 75),
-            (2960, 84),
-            (3250, 72),
-            (2500, 66),
-            (3880, 95),
-            (2820, 80),
-            (1950, 62),
-            (2650, 87),
-            (3400, 91),
-            (3000, 70),
-            (3750, 98),
-            (2020, 57),
-        ];
-        let (usd, tasks) = MONTHS[month as usize - 1];
-        let age = (today.year() - year) as u32;
-        (usd - age * 250, tasks - age * 5)
-    };
-    PeriodStats { date, usd, tasks }
 }
 
 #[test]
-fn periods_share_the_same_recent_days_across_years() {
-    let today = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
-    assert_eq!(PeriodStats::totals(&Period::Week.demo(today)), (925, 33));
-    let month = Period::ThirtyDays.demo(today);
-    for range in Period::ALL {
-        let days = range.demo(today);
-        assert_eq!(days, month[30 - range.days(today)..]);
-        assert_eq!(days.last().unwrap().date, today);
-        assert!(
-            days.windows(2)
-                .all(|pair| pair[0].date.succ_opt() == Some(pair[1].date))
-        );
-    }
-}
-
-#[test]
-fn current_month_starts_on_the_first_and_ends_today() {
+fn ranges_start_on_calendar_boundaries() {
+    let mut vm = DashboardViewModel::default();
     for (year, month, day) in [(2026, 1, 1), (2026, 1, 31), (2024, 2, 29), (2026, 4, 15)] {
         let today = NaiveDate::from_ymd_opt(year, month, day).unwrap();
-        let days = Period::CurrentMonth.demo(today);
-        assert_eq!(days.len(), day as usize);
-        assert_eq!(days[0].date, today.with_day(1).unwrap());
-        assert_eq!(days.last().unwrap().date, today);
-    }
-}
-
-#[test]
-fn grouping_keeps_current_month_and_year_totals_consistent() {
-    for (month, day) in [(1, 1), (2, 29), (12, 31)] {
-        let today = NaiveDate::from_ymd_opt(2024, month, day).unwrap();
-        let mut vm = DashboardViewModel {
-            range: Period::CurrentMonth,
-            ..Default::default()
-        };
-        let month_total = vm.metrics(&vm.demo(today));
+        vm.grouping = Grouping::Days;
+        for range in Period::ALL {
+            vm.range = range;
+            assert_eq!(
+                today
+                    .signed_duration_since(vm.start(today).unwrap())
+                    .num_days()
+                    + 1,
+                range.days(today)
+            );
+        }
+        assert_eq!(vm.start(today), today.with_day(1));
         vm.grouping = Grouping::Months;
-        let months = vm.demo(today);
-        assert_eq!(months.len(), month as usize);
-        assert_eq!(months[0].date.month(), 1);
-        let year_total = vm.metrics(&months);
-        vm.hovered_index = Some(months.len() - 1);
-        assert_eq!(vm.metrics(&months), month_total);
+        assert_eq!(vm.start(today), NaiveDate::from_ymd_opt(year, 1, 1));
         vm.grouping = Grouping::Years;
-        let years = vm.demo(today);
-        assert_eq!(years.len(), 5);
-        assert_eq!(years[0].date.year(), 2020);
-        vm.hovered_index = Some(4);
-        assert_eq!(vm.metrics(&years), year_total);
+        assert_eq!(vm.start(today), NaiveDate::from_ymd_opt(year - 4, 1, 1));
     }
 }

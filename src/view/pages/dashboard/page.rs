@@ -7,14 +7,17 @@ use rune::{El, TextStyle, col, row, text};
 use rune_kit::Kit;
 
 pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
-    let now = chrono::Utc::now();
-    let today = s
-        .settings()
-        .day(now)
-        .map_or(now.date_naive(), |day| day.date);
     let vm = &s.dashboard;
-    let stats = vm.demo(today);
-    let first = stats[0].date;
+    let stats = match &vm.data {
+        crate::viewmodel::LoadState::Ready(data) => data,
+        crate::viewmodel::LoadState::Error(e) => {
+            return crate::view::components::error_state::render("Could not load dashboard.", e, k);
+        }
+    };
+    let Some((first, last)) = stats.first().zip(stats.last()) else {
+        return col();
+    };
+    let (first, today) = (first.date, last.date);
     let dates = match vm.grouping {
         Grouping::Days if vm.range == Period::CurrentMonth => today.format("%B %Y").to_string(),
         Grouping::Days => format!("{} - {}", first.format("%b %-d"), today.format("%b %-d")),
@@ -56,9 +59,9 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .justify_between()
                         .flex_wrap()
                         .gap(8.)
-                        .child(metrics(vm.metrics(&stats), k))
+                        .child(metrics(vm.metrics(stats), vm.currency(stats), k))
                         .child(period_picker(dates, vm, k, overlays)),
                 )
-                .child(chart(&stats, vm, k)),
+                .child(chart(stats, vm, k)),
         )
 }
