@@ -1,9 +1,10 @@
+use crate::core::statistics::WorkSummary;
 use crate::model::money::Money;
 use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
-use crate::viewmodel::today::{TimelineEntry, daily_duration, daily_totals};
+use crate::viewmodel::today::TimelineEntry;
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 
 const TIME_WIDTH: f32 = 148.;
@@ -18,7 +19,7 @@ impl TimelineEntries {
         tx.scroll_to_bottom_instant(Self::VIEWPORT);
     }
 
-    pub fn render(entries: &[TimelineEntry]) -> El {
+    pub fn render(entries: &[TimelineEntry], summary: &WorkSummary) -> El {
         col()
             .w_full()
             .h_full()
@@ -26,7 +27,7 @@ impl TimelineEntries {
             .tweak_standard_round()
             .padding(12.0)
             .gap(8.0)
-            .child(Self::render_total(entries))
+            .child(Self::render_total(summary))
             .child(el().w_full().h(1.).fill(Color::WHITE.alpha(0.12)))
             .child(Self::render_periods(entries))
     }
@@ -46,9 +47,9 @@ impl TimelineEntries {
         el().w(1.).h(30.).fill(accent.alpha(0.32))
     }
 
-    fn render_total(entries: &[TimelineEntry]) -> El {
+    fn render_total(summary: &WorkSummary) -> El {
         let accent = hourly_rate::color();
-        let amounts = daily_totals(entries).into_iter().map(|amount| {
+        let amounts = summary.earnings().iter().copied().map(|amount| {
             TimeDisplay::render(format_amount(amount), accent)
                 .key(format!("total-today-{}", amount.currency().code()))
                 .font(TextStyle::new(18., 600.))
@@ -71,7 +72,7 @@ impl TimelineEntries {
             )
             .child(
                 el().w(TIME_WIDTH).center().child(
-                    TimeDisplay::duration(daily_duration(entries), Color::srgb(0xE8EAED))
+                    TimeDisplay::duration(summary.duration, Color::srgb(0xE8EAED))
                         .key("total-today-duration")
                         .font(TextStyle::new(18., 600.)),
                 ),

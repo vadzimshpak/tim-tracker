@@ -276,15 +276,16 @@ mod tests {
 
     #[test]
     fn totals_include_live_and_finished_periods_only_for_today_by_currency() {
-        use crate::viewmodel::today::{daily_duration, daily_totals};
-
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
         let clock = simulated_clock(start - Duration::days(1));
         let task = Some(TaskId(1));
-        assert_eq!(daily_duration(&[]), Duration::zero());
-        assert_eq!(daily_totals(&[]), [Money::from_cents(0, Currency::Usd)]);
+        assert_eq!(vm.entries.summary.duration, Duration::zero());
+        assert_eq!(
+            vm.entries.summary.earnings(),
+            [Money::from_cents(0, Currency::Usd)]
+        );
         for at in [start - Duration::days(1), start, start + Duration::hours(1)] {
             vm.toggle_timer(&mut storage, task, clock(at)).unwrap();
             vm.stop_timer(&mut storage, clock(at + Duration::minutes(30)))
@@ -304,12 +305,12 @@ mod tests {
         vm.toggle_timer(&mut storage, task, clock(live)).unwrap();
         for seconds in [1, 2] {
             let now = live + Duration::seconds(seconds);
-            let entries: Vec<_> = TimelineEntriesViewModel::load(&storage, now).unwrap().items;
+            let entries = TimelineEntriesViewModel::load(&storage, now).unwrap();
             assert_eq!(
-                daily_duration(&entries),
+                entries.summary.duration,
                 Duration::minutes(65) + Duration::seconds(seconds)
             );
-            let totals = daily_totals(&entries);
+            let totals = entries.summary.earnings();
             assert_eq!(totals.len(), 2);
             assert_eq!(totals[0], Money::from_cents(2000, Currency::Usd));
             assert_eq!(totals[1], Money::from_cents(seconds as u64, Currency::Eur));
@@ -318,7 +319,6 @@ mod tests {
 
     #[test]
     fn daily_total_sums_rounded_periods_including_the_running_period() {
-        use crate::viewmodel::today::daily_totals;
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
@@ -337,22 +337,23 @@ mod tests {
         assert_eq!(cached.items[1].end, now.time());
         assert_eq!(cached.items[1].duration, Duration::seconds(1));
         assert_eq!(
-            daily_totals(&cached.items),
+            cached.summary.earnings(),
             [Money::from_cents(2, Currency::Usd)]
         );
         for running in [true, false] {
             if !running {
                 vm.stop_timer(&mut storage, clock(now)).unwrap();
             }
-            let entries: Vec<_> = TimelineEntriesViewModel::load(&storage, now).unwrap().items;
-            assert_eq!(entries.len(), 2);
+            let entries = TimelineEntriesViewModel::load(&storage, now).unwrap();
+            assert_eq!(entries.items.len(), 2);
             assert!(
                 entries
+                    .items
                     .iter()
                     .all(|e| e.earnings == Money::from_cents(1, Currency::Usd))
             );
             assert_eq!(
-                daily_totals(&entries),
+                entries.summary.earnings(),
                 [Money::from_cents(2, Currency::Usd)]
             );
         }
@@ -360,7 +361,6 @@ mod tests {
 
     #[test]
     fn zero_rate_keeps_task_currency_without_extra_unassigned_dollars() {
-        use crate::viewmodel::today::daily_totals;
         let mut vm = TodayViewModel::default();
         let mut storage = storage_with_task();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
@@ -380,13 +380,11 @@ mod tests {
             clock(start + Duration::minutes(2)),
         )
         .unwrap();
-        let entries: Vec<_> =
-            TimelineEntriesViewModel::load(&storage, start + Duration::minutes(3))
-                .unwrap()
-                .items;
-        assert_eq!(entries[0].earnings, Money::ZERO_USD);
+        let entries =
+            TimelineEntriesViewModel::load(&storage, start + Duration::minutes(3)).unwrap();
+        assert_eq!(entries.items[0].earnings, Money::ZERO_USD);
         assert_eq!(
-            daily_totals(&entries),
+            entries.summary.earnings(),
             [Money::from_cents(0, Currency::Eur)]
         );
     }

@@ -1,7 +1,7 @@
 use chrono::Duration;
 use rust_decimal::{Decimal, RoundingStrategy};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Currency {
     Usd,
     Eur,
@@ -101,12 +101,11 @@ impl Money {
         }
     }
 
-    pub fn total_for(currency: Currency, values: impl Iterator<Item = Self>) -> Option<Self> {
-        let amount = values
-            .filter(|value| value.currency == currency)
-            .map(|value| value.amount)
-            .reduce(|sum, amount| sum + amount)?;
-        Some(Self { amount, currency })
+    pub(crate) fn accumulate(self, totals: &mut Vec<Self>) {
+        match totals.binary_search_by_key(&self.currency, |m| m.currency) {
+            Ok(index) => totals[index].amount += self.amount,
+            Err(index) => totals.insert(index, self),
+        }
     }
 }
 

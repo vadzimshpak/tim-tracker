@@ -1,5 +1,6 @@
+use crate::core::statistics::WorkSummary;
 use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
-use crate::model::money::{Currency, Money};
+use crate::model::money::Money;
 use crate::model::worktime::{WorkTime, WorkTimeId};
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
@@ -7,6 +8,8 @@ use chrono::{DateTime, Duration, Local, NaiveTime};
 pub struct TimelineEntriesViewModel {
     pub items: Vec<TimelineEntry>,
     active: Option<WorkTime>,
+    finished: WorkSummary,
+    pub summary: WorkSummary,
 }
 
 pub struct TimelineEntry {
@@ -21,28 +24,11 @@ pub struct TimelineEntry {
     pub earnings: Money,
 }
 
-pub fn daily_duration(entries: &[TimelineEntry]) -> Duration {
-    entries.iter().map(|entry| entry.duration).sum()
-}
-
-pub fn daily_totals(entries: &[TimelineEntry]) -> Vec<Money> {
-    let earnings = entries
-        .iter()
-        .filter(|entry| entry.hourly_rate.is_some())
-        .map(|entry| entry.earnings);
-    let mut totals: Vec<_> = Currency::ALL
-        .into_iter()
-        .filter_map(|currency| Money::total_for(currency, earnings.clone()))
-        .collect();
-    if totals.is_empty() {
-        totals.push(Money::ZERO_USD);
-    }
-    totals
-}
-
 impl TimelineEntriesViewModel {
     pub fn tick(&mut self, now: DateTime<Local>) {
         if let (Some(period), Some(row)) = (&self.active, self.items.last_mut()) {
+            self.summary.clone_from(&self.finished);
+            self.summary.include(period, now.to_utc());
             row.end = now.time();
             row.duration = period.duration_at(now.to_utc());
             row.earnings = period.earnings_at(now.to_utc());
@@ -51,10 +37,8 @@ impl TimelineEntriesViewModel {
 
     pub fn load(storage: &dyn Storage, now: DateTime<Local>) -> StorageResult<Self> {
         let rows = storage.work_times(WorkTimeFilter::day(now.date_naive()))?;
-        let active = rows
-            .last()
-            .filter(|row| row.period.is_running())
-            .map(|r| r.period.clone());
+        let mut active = None;
+        let mut finished = WorkSummary::default();
         let items = rows
             .into_iter()
             .map(|WorkTimeRecord { period, path }| {
@@ -65,7 +49,7 @@ impl TimelineEntriesViewModel {
                     },
                     None => (None, "No task".into()),
                 };
-                TimelineEntry {
+                let entry = TimelineEntry {
                     id: period.id,
                     parents,
                     title,
@@ -78,9 +62,24 @@ impl TimelineEntriesViewModel {
                     duration: period.duration_at(now.to_utc()),
                     hourly_rate: period.hourly_rate(),
                     earnings: period.earnings_at(now.to_utc()),
+                };
+                if period.is_running() {
+                    active = Some(period)
+                } else {
+                    finished.include(&period, now.to_utc());
                 }
+                entry
             })
             .collect();
-        Ok(Self { items, active })
+        let mut summary = finished.clone();
+        if let Some(period) = &active {
+            summary.include(period, now.to_utc());
+        }
+        Ok(Self {
+            items,
+            active,
+            finished,
+            summary,
+        })
     }
 }

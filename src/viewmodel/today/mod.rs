@@ -4,6 +4,6 @@ mod view_model;
 
 pub use timeline::TimelineViewModel;
 pub use timeline_entries::TimelineEntriesViewModel;
-pub use timeline_entries::{TimelineEntry, daily_duration, daily_totals};
+pub use timeline_entries::TimelineEntry;
 pub use view_model::TodayViewModel;
 pub(crate) use view_model::{ClockReading, TimerError};

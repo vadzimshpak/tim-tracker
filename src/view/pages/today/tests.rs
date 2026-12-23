@@ -208,23 +208,30 @@ fn long_period_labels_leave_room_for_centered_timers() {
         |seconds, _| {
             let start = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
             let duration = Duration::seconds(*seconds);
-            TimelineEntries::render(&[TimelineEntry {
-                id: crate::model::worktime::WorkTimeId(1),
-                parents: Some(
-                    [
-                        "Workspace with a very long name",
-                        "Project with a very long name",
-                    ]
-                    .map(String::from),
-                ),
-                title: "A task with a title that cannot fit in the available space".into(),
-                start,
-                end: start + duration,
-                running: true,
-                duration,
-                hourly_rate: Default::default(),
-                earnings: crate::model::money::Money::ZERO_USD,
-            }])
+            TimelineEntries::render(
+                &[TimelineEntry {
+                    id: crate::model::worktime::WorkTimeId(1),
+                    parents: Some(
+                        [
+                            "Workspace with a very long name",
+                            "Project with a very long name",
+                        ]
+                        .map(String::from),
+                    ),
+                    title: "A task with a title that cannot fit in the available space".into(),
+                    start,
+                    end: start + duration,
+                    running: true,
+                    duration,
+                    hourly_rate: Default::default(),
+                    earnings: crate::model::money::Money::ZERO_USD,
+                }],
+                &{
+                    let mut summary = crate::core::statistics::WorkSummary::default();
+                    summary.duration = duration;
+                    summary
+                },
+            )
         },
         (440., 320.),
         Env::new(true, 1.),

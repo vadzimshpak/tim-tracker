@@ -21,6 +21,6 @@ pub fn render(vm: &TodayViewModel, k: &Kit) -> El {
                 .w_full()
                 .grow(1.)
                 .min_h(0.)
-                .child(TimelineEntries::render(entries)),
+                .child(TimelineEntries::render(entries, &vm.entries.summary)),
         )
 }
