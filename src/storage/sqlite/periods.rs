@@ -41,7 +41,10 @@ pub(super) fn active(db: &Connection) -> StorageResult<Option<WorkTime>> {
 }
 
 pub(super) fn day(db: &Connection, date: NaiveDate) -> StorageResult<Option<WorkDay>> {
-    let mut stmt=db.prepare("SELECT p.* FROM workdays d LEFT JOIN periods p ON p.day=d.day WHERE d.day=? ORDER BY p.started")?;
+    let mut stmt = db.prepare(
+        "SELECT p.* FROM workdays d LEFT JOIN periods p ON p.day=d.day
+         WHERE d.day=? ORDER BY p.started",
+    )?;
     let mut rows = stmt.query([date.to_string()])?;
     let mut result = None;
     while let Some(row) = rows.next()? {
@@ -74,8 +77,17 @@ pub(super) fn start(
         "INSERT INTO workdays(day) VALUES (?) ON CONFLICT DO NOTHING",
         [&date],
     )?;
-    db.execute("INSERT INTO periods(day,task_id,rate,currency,started,confirmed) VALUES (?1,?2,?3,?4,?5,?5)",params![
-        date, task.map(|t|t.id.0),task.map(|t|t.hourly_rate.amount().to_string()),task.map(|t|t.hourly_rate.currency().code()),time])?;
+    db.execute(
+        "INSERT INTO periods(day,task_id,rate,currency,started,confirmed)
+         VALUES (?1,?2,?3,?4,?5,?5)",
+        params![
+            date,
+            task.map(|t| t.id.0),
+            task.map(|t| t.hourly_rate.amount().to_string()),
+            task.map(|t| t.hourly_rate.currency().code()),
+            time
+        ],
+    )?;
     Ok(WorkTimeId(db.last_insert_rowid()))
 }
 
@@ -129,6 +141,35 @@ pub(super) fn update(
         end(db, &mut workday, id, at)?;
     }
     Ok(id)
+}
+
+// Use only the persisted tick. The clock and even the local time zone may
+// have changed since the process exited.
+pub(super) fn recover(db: &mut Connection) -> StorageResult<bool> {
+    use crate::model::worktime::WorkTimeError;
+    let tx = db.transaction()?;
+    let Some(mut period) = active(&tx)? else {
+        return Ok(false);
+    };
+    let confirmed: String = tx.query_row(
+        "SELECT confirmed FROM periods WHERE id=?",
+        [period.id.0],
+        |r| r.get(0),
+    )?;
+    match period.end_at(parse(&confirmed)?) {
+        Ok(()) => {
+            tx.execute(
+                "UPDATE periods SET ended=confirmed WHERE id=?",
+                [period.id.0],
+            )?;
+        }
+        Err(WorkTimeError::TooShort) => {
+            tx.execute("DELETE FROM periods WHERE id=?", [period.id.0])?;
+        }
+        Err(error) => return Err(WorkDayError::Period(error).into()),
+    }
+    tx.commit()?;
+    Ok(true)
 }
 
 #[test]

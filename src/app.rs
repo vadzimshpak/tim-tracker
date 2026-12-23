@@ -28,7 +28,14 @@ pub fn run() -> Result<(), String> {
     let path = database_path()?;
     let storage = SqliteStorage::open(&path)
         .map_err(|error| format!("Cannot open {}: {error}", path.display()))?;
-    let state = State::with_storage(Box::new(storage));
+    let recovered = storage.recovered_timer;
+    let mut state = State::with_storage(Box::new(storage));
+    if recovered {
+        state.notice = Some(crate::view::components::toast::Notice::new(
+            "Timer stopped",
+            "Tracking ended at the last saved time. Start the timer to continue.",
+        ));
+    }
     mainview::install_icons();
     AppSpec {
         poll: Some(timer::poll),

@@ -133,9 +133,33 @@ impl Storage for SqliteStorage {
         Ok(())
     }
 
-    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId> {
+    fn checkpoint_work_time(
+        &mut self,
+        id: WorkTimeId,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId> {
         let tx = self.db.transaction()?;
-        let next = periods::update(&tx, id, date, None)?;
+        let stamp = periods::stamp(at.to_utc());
+        let date = at.date_naive();
+        let updated = tx
+            .prepare_cached(
+                "UPDATE periods SET confirmed=?1
+             WHERE id=?2 AND day=?3 AND ended IS NULL AND confirmed<=?1",
+            )?
+            .execute(rusqlite::params![stamp, id.0, date.to_string()])?;
+        let next = if updated == 1 {
+            id
+        } else {
+            let next = periods::update(&tx, id, date, None)?;
+            if next == id {
+                return Err(StorageError::InvalidDay);
+            }
+            tx.execute(
+                "UPDATE periods SET confirmed=? WHERE id=?",
+                rusqlite::params![stamp, next.0],
+            )?;
+            next
+        };
         tx.commit()?;
         Ok(next)
     }
@@ -150,7 +174,13 @@ fn failed_archive_rolls_back_even_after_a_midnight_split() {
     let t = store.create_task(p, "T").unwrap();
     let at = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let id = store.start_work_time(Some(t), at).unwrap();
-    store.db.execute_batch("CREATE TRIGGER fail_archive BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+    store
+        .db
+        .execute_batch(
+            "CREATE TRIGGER fail_archive BEFORE UPDATE ON tasks
+        BEGIN SELECT RAISE(ABORT,'test'); END;",
+        )
+        .unwrap();
     let tomorrow = at + Duration::days(1);
     assert!(store.complete_task(t, tomorrow).is_err());
     assert_eq!(store.active_work_time().unwrap().unwrap().id, id);

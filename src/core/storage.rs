@@ -160,7 +160,12 @@ pub trait Storage {
         at: DateTime<Local>,
     ) -> StorageResult<WorkTimeId>;
     fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()>;
-    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId>;
+    /// Save a confirmed timer tick, splitting at local midnight and returning the current ID.
+    fn checkpoint_work_time(
+        &mut self,
+        id: WorkTimeId,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId>;
 
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>>;
 

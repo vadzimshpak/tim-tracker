@@ -11,6 +11,7 @@ use std::time::Duration;
 
 pub struct SqliteStorage {
     db: Connection,
+    pub(crate) recovered_timer: bool,
 }
 
 impl From<rusqlite::Error> for StorageError {
@@ -27,7 +28,11 @@ impl SqliteStorage {
         // Only one process may own the timer and recover unfinished work.
         db.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;")?;
         migrate(&mut db)?;
-        Ok(Self { db })
+        let recovered_timer = periods::recover(&mut db)?;
+        Ok(Self {
+            db,
+            recovered_timer,
+        })
     }
 }
 

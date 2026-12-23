@@ -316,8 +316,12 @@ impl Storage for MemoryStorage {
         self.update_period(id, at.date_naive(), Some(at))
             .map(|_| ())
     }
-    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId> {
-        self.update_period(id, date, None)
+    fn checkpoint_work_time(
+        &mut self,
+        id: WorkTimeId,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId> {
+        self.update_period(id, at.date_naive(), None)
     }
 
     fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>> {

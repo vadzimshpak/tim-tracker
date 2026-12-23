@@ -157,9 +157,9 @@ impl TodayViewModel {
             .map_err(TimerError::Storage)?;
             self.timer = None;
         } else {
-            if now.date_naive() != last.date_naive() {
+            if now.timestamp() != last.timestamp() {
                 timer.id = storage
-                    .continue_work_time(timer.id, now.date_naive())
+                    .checkpoint_work_time(timer.id, now)
                     .map_err(TimerError::Storage)?;
             }
             timer.last_tick = now;

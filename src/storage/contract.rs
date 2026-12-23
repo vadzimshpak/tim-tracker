@@ -170,7 +170,9 @@ fn rollover_keeps_historical_rate_and_resolves_current_path(storage: &mut dyn St
     storage.rename(ItemId::Task(task), "Renamed").unwrap();
     let from = start.date_naive();
     let to = from.succ_opt().unwrap();
-    let next = storage.continue_work_time(id, to).unwrap();
+    let next = storage
+        .checkpoint_work_time(id, start + Duration::days(1))
+        .unwrap();
     assert_ne!(id, next);
     let end = start + Duration::days(1);
     assert!(storage.finish_work_time(id, end).is_err());

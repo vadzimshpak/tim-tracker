@@ -52,3 +52,91 @@ fn reopening_preserves_archive_and_work_history() {
     assert_eq!(day.work_times()[0].id, id);
     assert_eq!(day.work_times()[0].duration(), Duration::minutes(3));
 }
+
+#[test]
+fn a_restart_stops_at_the_last_confirmed_tick_even_across_midnight() {
+    use crate::viewmodel::today::{ClockReading, TodayViewModel};
+    use std::time::Instant;
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let mut vm = TodayViewModel::default();
+    let start = Local.with_ymd_and_hms(2026, 1, 1, 23, 59, 57).unwrap();
+    let monotonic = Instant::now();
+    vm.toggle_timer(
+        &mut store,
+        None,
+        ClockReading {
+            wall: start,
+            monotonic,
+        },
+    )
+    .unwrap();
+    for seconds in [1, 5, 7] {
+        let elapsed = Duration::seconds(seconds);
+        vm.follow_clock(
+            &mut store,
+            ClockReading {
+                wall: start + elapsed,
+                monotonic: monotonic + elapsed.to_std().unwrap(),
+            },
+        )
+        .unwrap();
+    }
+    drop(store);
+    let store = dir.open();
+    assert!(store.recovered_timer);
+    assert!(store.active_work_time().unwrap().is_none());
+    let first = store.day(start.date_naive()).unwrap().unwrap();
+    assert_eq!(first.work_times()[0].duration(), Duration::seconds(3));
+    let end = start + Duration::seconds(7);
+    let second = store.day(end.date_naive()).unwrap().unwrap();
+    assert_eq!(second.work_times()[0].ended_at(), Some(end.to_utc()));
+    assert_eq!(second.work_times()[0].duration(), Duration::seconds(4));
+    drop(store);
+    assert!(!dir.open().recovered_timer);
+}
+
+#[test]
+fn a_second_instance_cannot_recover_a_live_timer() {
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let start = Local::now();
+    let id = store.start_work_time(None, start).unwrap();
+    assert!(SqliteStorage::open(dir.0.join("tim.sqlite3")).is_err());
+    assert_eq!(store.active_work_time().unwrap().unwrap().id, id);
+    drop(store);
+    let store = dir.open();
+    assert!(store.active_work_time().unwrap().is_none());
+    assert!(
+        store
+            .day(start.date_naive())
+            .unwrap()
+            .unwrap()
+            .work_times()
+            .is_empty()
+    );
+}
+
+#[test]
+fn failed_midnight_checkpoint_preserves_previous_saved_tick() {
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let start = Local.with_ymd_and_hms(2026, 1, 1, 23, 59, 50).unwrap();
+    let id = store.start_work_time(None, start).unwrap();
+    let confirmed = start + Duration::seconds(5);
+    store.checkpoint_work_time(id, confirmed).unwrap();
+    store
+        .db
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_tick BEFORE UPDATE OF confirmed ON periods
+         WHEN NEW.ended IS NULL BEGIN SELECT RAISE(ABORT,'test'); END;",
+        )
+        .unwrap();
+    let tomorrow = start + Duration::seconds(12);
+    assert!(store.checkpoint_work_time(id, tomorrow).is_err());
+    drop(store);
+    let store = dir.open();
+    let day = store.day(start.date_naive()).unwrap().unwrap();
+    assert_eq!(day.work_times()[0].ended_at(), Some(confirmed.to_utc()));
+    assert!(store.day(tomorrow.date_naive()).unwrap().is_none());
+}
