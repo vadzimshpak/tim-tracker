@@ -26,6 +26,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .toolbar(Toolbar::new().trailing(workspace_path::render(path, rate, &k)))
         .build(&k);
+    if let Some(notice) = &s.notice {
+        overlays.push(notice.render(&k));
+    }
     rune_kit::root(shell, overlays)
 }
 

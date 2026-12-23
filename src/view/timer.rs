@@ -1,4 +1,5 @@
 use crate::state::State;
+use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
 use chrono::{DateTime, Local};
 use rune::{Tx, WakeKey};
@@ -16,7 +17,11 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     }
     if let Err(error) = s.today.follow_clock(s.storage.as_mut(), now) {
         eprintln!("Timer update failed: {error:?}");
-        return false;
+        s.notice = Some(Notice::new(
+            "Timer update failed",
+            "Check the system clock and try again.",
+        ));
+        return true;
     }
     tx.instant();
     s.page == Page::Today

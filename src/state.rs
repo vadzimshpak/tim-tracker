@@ -2,6 +2,7 @@ pub(crate) mod rate;
 use crate::core::storage::Storage;
 use crate::model::workspace::{ItemId, TaskId};
 use crate::storage::memory::MemoryStorage;
+use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
 use crate::viewmodel::today::{TimerError, TodayViewModel};
@@ -14,6 +15,7 @@ pub(crate) struct RenameDraft {
 }
 
 pub struct State {
+    pub(crate) notice: Option<Notice>,
     pub(crate) rate: Option<rate::RateDraft>,
     pub(crate) rename: Option<RenameDraft>,
     pub(crate) page: Page,
@@ -59,6 +61,7 @@ impl State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            notice: None,
             rate: None,
             rename: None,
             page: Page::default(),
