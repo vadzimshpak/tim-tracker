@@ -2,11 +2,27 @@ use crate::core::storage::{StorageError, StorageResult};
 use rusqlite::Connection;
 
 // The one-based position is the persisted user_version. Append new migrations in order.
-const MIGRATIONS: &[&str] = &[
-    include_str!("migrations/001_initial.sql"),
-    include_str!("migrations/002_timezone.sql"),
-    include_str!("migrations/003_task_completion.sql"),
+type Migration = fn(&Connection) -> rusqlite::Result<()>;
+const MIGRATIONS: &[Migration] = &[
+    |db| db.execute_batch(include_str!("migrations/001_initial.sql")),
+    |db| db.execute_batch(include_str!("migrations/002_timezone.sql")),
+    |db| db.execute_batch(include_str!("migrations/003_task_completion.sql")),
+    ensure_workday_start,
 ];
+
+// Some databases reached version 2 with timezone alone. Later builds already
+// created starts_at in version 2, so the version number cannot distinguish them.
+fn ensure_workday_start(db: &Connection) -> rusqlite::Result<()> {
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('workdays') WHERE name='starts_at' COLLATE NOCASE)",
+        [],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        db.execute_batch(include_str!("migrations/004_workday_start.sql"))?;
+    }
+    Ok(())
+}
 
 pub(super) fn apply(db: &mut Connection) -> StorageResult<()> {
     let tx = db.transaction()?;
@@ -17,8 +33,8 @@ pub(super) fn apply(db: &mut Connection) -> StorageResult<()> {
             "Database requires a newer version of TiM.".into(),
         ));
     }
-    for (index, sql) in MIGRATIONS.iter().enumerate().skip(version) {
-        tx.execute_batch(sql)?;
+    for (index, migrate) in MIGRATIONS.iter().enumerate().skip(version) {
+        migrate(&tx)?;
         tx.pragma_update(None, "user_version", index as i64 + 1)?;
     }
     tx.commit()?;
@@ -68,7 +84,7 @@ fn failed_migration_rolls_back_schema_and_version() {
 #[test]
 fn timezone_upgrade_keeps_legacy_days_and_periods() {
     let mut db = Connection::open_in_memory().unwrap();
-    db.execute_batch(MIGRATIONS[0]).unwrap();
+    MIGRATIONS[0](&db).unwrap();
     db.execute_batch("PRAGMA user_version=1;
         INSERT INTO workdays(day) VALUES('2026-02-01');
         INSERT INTO periods(day,started,confirmed) VALUES('2026-02-01','2026-02-01T10:00:00Z','2026-02-01T10:15:00Z');").unwrap();
@@ -90,8 +106,8 @@ fn timezone_upgrade_keeps_legacy_days_and_periods() {
 fn task_upgrade_preserves_undated_archive_and_active_tasks() {
     use crate::model::{TaskId, TaskStatus};
     let mut db = Connection::open_in_memory().unwrap();
-    for sql in &MIGRATIONS[..2] {
-        db.execute_batch(sql).unwrap();
+    for migrate in &MIGRATIONS[..2] {
+        migrate(&db).unwrap();
     }
     db.execute_batch(
         "PRAGMA user_version=2;
@@ -121,4 +137,23 @@ fn task_upgrade_preserves_undated_archive_and_active_tasks() {
         db.execute("UPDATE tasks SET completed_day='2026-01-01' WHERE id=2", [])
             .is_err()
     );
+}
+
+#[test]
+fn existing_workday_start_is_not_overwritten() {
+    let mut db = Connection::open_in_memory().unwrap();
+    for migrate in &MIGRATIONS[..3] {
+        migrate(&db).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version=3;
+        INSERT INTO workdays(day,timezone,starts_at)
+        VALUES ('2026-02-01','UTC','2026-02-01T04:00:00Z');",
+    )
+    .unwrap();
+    apply(&mut db).unwrap();
+    let start: String = db
+        .query_row("SELECT starts_at FROM workdays", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(start, "2026-02-01T04:00:00Z");
 }

@@ -266,3 +266,36 @@ fn pending_eastward_change_survives_restart_and_preserves_prior_days() {
     assert_eq!(next.end - next.start, Duration::hours(15));
     assert_eq!(store.day(old.date).unwrap().unwrap().span, old);
 }
+
+#[test]
+fn version_three_without_starts_at_keeps_history_and_allows_timer_restart() {
+    let dir = TestDirectory::new();
+    let at = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let mut store = dir.open();
+    let first = store.start_work_time(None, at).unwrap();
+    store
+        .finish_work_time(first, at + Duration::minutes(1))
+        .unwrap();
+    store
+        .db
+        .execute_batch("ALTER TABLE workdays DROP COLUMN starts_at; PRAGMA user_version=3;")
+        .unwrap();
+    drop(store);
+
+    let mut store = dir.open();
+    let second = store
+        .start_work_time(None, at + Duration::minutes(2))
+        .unwrap();
+    store
+        .finish_work_time(second, at + Duration::minutes(5))
+        .unwrap();
+    drop(store);
+
+    let store = dir.open();
+    let day = store.day(at.date_naive()).unwrap().unwrap();
+    let rows = day.work_times();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].id, first);
+    assert_eq!(rows[0].duration(), Duration::minutes(1));
+    assert_eq!(rows[1].duration(), Duration::minutes(3));
+}
