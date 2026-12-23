@@ -1,4 +1,5 @@
 mod catalog;
+mod periods;
 use crate::core::storage::{StorageError, StorageResult};
 use rusqlite::Connection;
 use std::path::Path;
