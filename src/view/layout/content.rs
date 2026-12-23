@@ -10,7 +10,7 @@ use crate::view::pages::today;
 
 pub fn render(s: &State, k: &rune_kit::Kit, overlays: &mut Vec<El>) -> El {
     match s.navigation.page {
-        Page::Dashboard => dashboard::render().key("page-dashboard"),
+        Page::Dashboard => dashboard::render(s, k).key("page-dashboard"),
         Page::Today => today::render(&s.today, k).key("page-today"),
         Page::Projects => projects::render(s, k, overlays).key("page-projects"),
         Page::Reports => reports::render().key("page-reports"),

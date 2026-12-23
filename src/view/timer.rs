@@ -21,13 +21,14 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         let next = day.end;
         tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
     }
-    let refresh_settings = date_changed && s.navigation.page == Page::Settings;
+    let redraw_on_midnight =
+        date_changed && matches!(s.navigation.page, Page::Settings | Page::Dashboard);
     let refresh_today = date_changed && s.navigation.page == Page::Today;
     let Some(last) = s.today.last_tick() else {
         if refresh_today {
             s.refresh_at(now.wall);
         }
-        return refresh_today || refresh_settings;
+        return refresh_today || redraw_on_midnight;
     };
     let result = s.follow_clock(now);
     if !s.today.is_timer_running() {
@@ -50,7 +51,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     if s.today.is_timer_running()
         && (now.wall.timestamp() == last.timestamp() || s.navigation.page != Page::Today)
     {
-        return refresh_today || refresh_settings;
+        return refresh_today || redraw_on_midnight;
     }
     tx.instant();
     true
