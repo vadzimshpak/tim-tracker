@@ -90,7 +90,7 @@ impl<'a> Title<'a> {
                             return true;
                         }
                         if let Err(error) = s.storage.rename(item, &draft.editor.text) {
-                            eprintln!("Rename failed: {error:?}");
+                            s.report_storage_error(&error);
                             return true;
                         }
                     }

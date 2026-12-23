@@ -32,10 +32,6 @@ impl ClockReading {
 }
 
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "The UI currently logs the inner errors through Debug"
-)]
 pub enum TimerError {
     Storage(StorageError),
     Day(WorkDayError),

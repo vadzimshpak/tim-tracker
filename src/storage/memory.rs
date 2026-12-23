@@ -1,4 +1,4 @@
-use crate::core::storage::{Storage, StorageError};
+use crate::core::storage::{Storage, StorageError, StorageResult};
 use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
@@ -64,7 +64,7 @@ impl Storage for MemoryStorage {
         &mut self,
         item: ItemId,
         params: ParamOverride<WorkspaceParams>,
-    ) -> Result<(), StorageError> {
+    ) -> StorageResult<()> {
         match item {
             ItemId::Workspace(id) => {
                 let ParamOverride::Custom(value) = params else {
@@ -91,7 +91,7 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError> {
+    fn rename(&mut self, item: ItemId, title: &str) -> StorageResult<()> {
         let title = title.trim();
         if title.is_empty() {
             return Err(StorageError::EmptyTitle);
@@ -123,11 +123,12 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn save_workspace(&mut self, workspace: Workspace) {
+    fn save_workspace(&mut self, workspace: Workspace) -> StorageResult<()> {
         self.workspaces.insert(workspace.id, workspace);
+        Ok(())
     }
 
-    fn save_project(&mut self, project: Project) -> Result<(), StorageError> {
+    fn save_project(&mut self, project: Project) -> StorageResult<()> {
         if !self.workspaces.contains_key(&project.workspace_id) {
             return Err(StorageError::MissingWorkspace(project.workspace_id));
         }
@@ -135,7 +136,7 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn complete_task(&mut self, id: TaskId) -> Result<(), StorageError> {
+    fn complete_task(&mut self, id: TaskId) -> StorageResult<()> {
         let task = self
             .tasks
             .get_mut(&id)
@@ -144,7 +145,7 @@ impl Storage for MemoryStorage {
         Ok(())
     }
 
-    fn save_task(&mut self, task: Task) -> Result<(), StorageError> {
+    fn save_task(&mut self, task: Task) -> StorageResult<()> {
         if !self.projects.contains_key(&task.project_id) {
             return Err(StorageError::MissingProject(task.project_id));
         }
@@ -224,7 +225,7 @@ mod tests {
 
     fn storage_with_project() -> MemoryStorage {
         let mut storage = MemoryStorage::new();
-        storage.save_workspace(workspace("10"));
+        storage.save_workspace(workspace("10")).unwrap();
         storage.save_project(project()).unwrap();
         storage
     }
@@ -238,10 +239,12 @@ mod tests {
         let other = WorkspaceId(2);
         let sibling = ProjectId(3);
         let outside = ProjectId(4);
-        store.save_workspace(Workspace {
-            id: other,
-            ..workspace("20")
-        });
+        store
+            .save_workspace(Workspace {
+                id: other,
+                ..workspace("20")
+            })
+            .unwrap();
         store
             .save_project(Project {
                 id: sibling,
@@ -364,7 +367,7 @@ mod tests {
             store.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(10)
         );
-        store.save_workspace(workspace("15"));
+        store.save_workspace(workspace("15")).unwrap();
         assert_eq!(
             store.task_params(FIRST).unwrap().hourly_rate.amount(),
             rust_decimal::Decimal::from(15)

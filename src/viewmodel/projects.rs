@@ -1,4 +1,4 @@
-use crate::core::storage::{Storage, StorageError};
+use crate::core::storage::{Storage, StorageError, StorageResult};
 use crate::model::workspace::{
     Project, ProjectId, Task, TaskId, Workspace, WorkspaceId, WorkspaceParams,
 };
@@ -13,7 +13,7 @@ pub enum ProjectLevel {
 }
 
 impl ProjectLevel {
-    pub fn add(self, storage: &mut dyn Storage) -> Result<(), StorageError> {
+    pub fn add(self, storage: &mut dyn Storage) -> StorageResult<()> {
         match self {
             Self::Workspaces => {
                 let id = next_id(|id| storage.workspace(WorkspaceId(id)).is_some())?;
@@ -24,8 +24,7 @@ impl ProjectLevel {
                         storage.workspaces().iter().map(|w| w.title.as_str()),
                     ),
                     params: WorkspaceParams::default(),
-                });
-                Ok(())
+                })
             }
             Self::Projects(workspace_id) => {
                 let id = next_id(|id| storage.project(ProjectId(id)).is_some())?;
@@ -55,7 +54,7 @@ impl ProjectLevel {
     }
 }
 
-fn next_id(in_use: impl Fn(u64) -> bool) -> Result<u64, StorageError> {
+fn next_id(in_use: impl Fn(u64) -> bool) -> StorageResult<u64> {
     (1..=u64::MAX)
         .find(|&id| !in_use(id))
         .ok_or(StorageError::IdExhausted)

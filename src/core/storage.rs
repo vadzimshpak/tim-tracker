@@ -5,6 +5,8 @@ use crate::model::workspace::{
 use crate::model::worktime::WorkDay;
 use chrono::{Local, NaiveDate};
 
+pub type StorageResult<T> = Result<T, StorageError>;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum StorageError {
     MissingWorkspace(WorkspaceId),
@@ -15,6 +17,21 @@ pub enum StorageError {
     WorkspaceCannotInherit,
     InvalidRate,
     IdExhausted,
+}
+
+impl std::fmt::Display for StorageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::MissingWorkspace(_) => "Workspace not found.",
+            Self::MissingProject(_) => "Project not found.",
+            Self::MissingTask(_) => "Task not found.",
+            Self::CompletedTask(_) => "This task is already completed.",
+            Self::EmptyTitle => "Enter a name.",
+            Self::WorkspaceCannotInherit => "A workspace needs its own rate.",
+            Self::InvalidRate => "Enter a nonnegative rate with up to 2 decimal places.",
+            Self::IdExhausted => "No more identifiers are available.",
+        })
+    }
 }
 
 #[cfg_attr(
@@ -68,14 +85,14 @@ pub trait Storage {
         &mut self,
         item: ItemId,
         params: ParamOverride<WorkspaceParams>,
-    ) -> Result<(), StorageError>;
+    ) -> StorageResult<()>;
 
-    fn rename(&mut self, item: ItemId, title: &str) -> Result<(), StorageError>;
+    fn rename(&mut self, item: ItemId, title: &str) -> StorageResult<()>;
 
-    fn save_workspace(&mut self, workspace: Workspace);
-    fn save_project(&mut self, project: Project) -> Result<(), StorageError>;
-    fn complete_task(&mut self, id: TaskId) -> Result<(), StorageError>;
-    fn save_task(&mut self, task: Task) -> Result<(), StorageError>;
+    fn save_workspace(&mut self, workspace: Workspace) -> StorageResult<()>;
+    fn save_project(&mut self, project: Project) -> StorageResult<()>;
+    fn complete_task(&mut self, id: TaskId) -> StorageResult<()>;
+    fn save_task(&mut self, task: Task) -> StorageResult<()>;
 
     fn day(&self, date: NaiveDate) -> Option<&WorkDay>;
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;

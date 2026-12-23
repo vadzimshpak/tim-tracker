@@ -23,7 +23,7 @@ pub fn render(kind: &str, height: f32, k: &Kit) -> El {
         )
         .on_press(move |s: &mut State, tx: &mut Tx| {
             if let Err(error) = s.projects.add(s.storage.as_mut()) {
-                eprintln!("Could not add item: {error:?}");
+                s.report_storage_error(&error);
                 return;
             }
             tx.instant();

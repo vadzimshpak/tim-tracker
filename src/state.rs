@@ -28,6 +28,10 @@ pub struct State {
 }
 
 impl State {
+    pub(crate) fn report_storage_error(&mut self, error: &crate::core::storage::StorageError) {
+        self.notice = Some(Notice::new("Storage error", error.to_string()));
+    }
+
     pub(crate) fn handle_timer_result(
         &mut self,
         result: Result<(), TimerError>,
@@ -39,6 +43,9 @@ impl State {
             ));
             // The period is already closed, so selection and completion can proceed.
             return Ok(());
+        }
+        if let Err(TimerError::Storage(error)) = &result {
+            self.report_storage_error(error);
         }
         if let Err(TimerError::Day(error)) = &result {
             let message = match error {
@@ -82,9 +89,8 @@ impl State {
         if self.today.running_task(self.storage.as_ref()) == Some(id) {
             self.stop_timer(now)?;
         }
-        self.storage
-            .complete_task(id)
-            .map_err(TimerError::Storage)?;
+        let result = self.storage.complete_task(id).map_err(TimerError::Storage);
+        self.handle_timer_result(result)?;
         if self.selected_task == Some(id) {
             self.selected_task = None;
         }

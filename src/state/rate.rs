@@ -1,4 +1,4 @@
-use crate::core::storage::{Storage, StorageError};
+use crate::core::storage::{Storage, StorageError, StorageResult};
 use crate::model::money::Currency;
 use crate::model::workspace::{ItemId, ParamOverride, WorkspaceParams};
 use rune::TextEdit;
@@ -52,7 +52,7 @@ impl RateDraft {
         })
     }
 
-    pub fn save(&self, storage: &mut dyn Storage) -> Result<(), StorageError> {
+    pub fn save(&self, storage: &mut dyn Storage) -> StorageResult<()> {
         let params = if self.inherited {
             ParamOverride::Inherit
         } else {
