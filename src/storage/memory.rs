@@ -164,7 +164,8 @@ impl Storage for MemoryStorage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::workspace::{Currency, ParamOverride, WorkspaceParams};
+    use crate::model::money::Currency;
+    use crate::model::workspace::{ParamOverride, WorkspaceParams};
     use crate::model::worktime::{TaskSnapshot, WorkTime};
     use crate::viewmodel::today::TimelineEntriesViewModel;
     use chrono::Local;
@@ -189,7 +190,7 @@ mod tests {
     fn snapshot(id: TaskId) -> TaskSnapshot {
         TaskSnapshot {
             id,
-            hourly_rate: WorkspaceParams::new(10., Currency::Usd).unwrap(),
+            hourly_rate: crate::model::money::Money::from_cents(1000, Currency::Usd),
         }
     }
 
@@ -213,17 +214,17 @@ mod tests {
         }
     }
 
-    fn workspace(rate: f64) -> Workspace {
+    fn workspace(rate: &str) -> Workspace {
         Workspace {
             id: WORKSPACE,
             title: "Test".into(),
-            params: WorkspaceParams::new(rate, Currency::Usd).unwrap(),
+            params: WorkspaceParams::parse_rate(rate, Currency::Usd).unwrap(),
         }
     }
 
     fn storage_with_project() -> MemoryStorage {
         let mut storage = MemoryStorage::new();
-        storage.save_workspace(workspace(10.0));
+        storage.save_workspace(workspace("10"));
         storage.save_project(project()).unwrap();
         storage
     }
@@ -239,7 +240,7 @@ mod tests {
         let outside = ProjectId(4);
         store.save_workspace(Workspace {
             id: other,
-            ..workspace(20.0)
+            ..workspace("20")
         });
         store
             .save_project(Project {
@@ -305,7 +306,10 @@ mod tests {
         assert!(archived.completed);
         assert_eq!(archived.title, "Review");
         assert_eq!(archived.project_id, PROJECT);
-        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 10.);
+        assert_eq!(
+            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            rust_decimal::Decimal::from(10)
+        );
         assert_eq!(
             storage.complete_task(SECOND),
             Err(StorageError::MissingTask(SECOND))
@@ -328,8 +332,8 @@ mod tests {
         let workspace = ItemId::Workspace(WORKSPACE);
         let project = ItemId::Project(PROJECT);
         let task = ItemId::Task(FIRST);
-        let custom = WorkspaceParams::new(25.5, Currency::Eur).unwrap();
-        let base = WorkspaceParams::new(60., Currency::Pln).unwrap();
+        let custom = WorkspaceParams::parse_rate("25.5", Currency::Eur).unwrap();
+        let base = WorkspaceParams::parse_rate("60", Currency::Pln).unwrap();
         storage
             .set_params(task, ParamOverride::Custom(custom))
             .unwrap();
@@ -356,25 +360,46 @@ mod tests {
         let mut storage = storage_with_project();
         let store: &mut dyn Storage = &mut storage;
         store.save_task(task(FIRST, "First")).unwrap();
-        assert_eq!(store.task_params(FIRST).unwrap().rate(), 10.0);
-        store.save_workspace(workspace(15.0));
-        assert_eq!(store.task_params(FIRST).unwrap().rate(), 15.0);
+        assert_eq!(
+            store.task_params(FIRST).unwrap().hourly_rate.amount(),
+            rust_decimal::Decimal::from(10)
+        );
+        store.save_workspace(workspace("15"));
+        assert_eq!(
+            store.task_params(FIRST).unwrap().hourly_rate.amount(),
+            rust_decimal::Decimal::from(15)
+        );
     }
 
     #[test]
     fn task_can_override_project_settings_and_return_to_inheritance() {
         let mut storage = storage_with_project();
         let mut project = project();
-        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::Usd).unwrap());
+        project.params =
+            ParamOverride::Custom(WorkspaceParams::parse_rate("20", Currency::Usd).unwrap());
         storage.save_project(project).unwrap();
         let mut custom = task(FIRST, "First");
-        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::Usd).unwrap());
+        custom.params =
+            ParamOverride::Custom(WorkspaceParams::parse_rate("0", Currency::Usd).unwrap());
         storage.save_task(custom).unwrap();
-        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 0.0);
-        assert_eq!(storage.project_params(PROJECT).unwrap().rate(), 20.0);
+        assert_eq!(
+            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            rust_decimal::Decimal::from(0)
+        );
+        assert_eq!(
+            storage
+                .project_params(PROJECT)
+                .unwrap()
+                .hourly_rate
+                .amount(),
+            rust_decimal::Decimal::from(20)
+        );
 
         storage.save_task(task(FIRST, "First")).unwrap();
-        assert_eq!(storage.task_params(FIRST).unwrap().rate(), 20.0);
+        assert_eq!(
+            storage.task_params(FIRST).unwrap().hourly_rate.amount(),
+            rust_decimal::Decimal::from(20)
+        );
     }
 
     #[test]

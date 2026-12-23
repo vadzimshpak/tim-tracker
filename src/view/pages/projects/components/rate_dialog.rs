@@ -1,5 +1,6 @@
 use crate::core::storage::StorageError;
-use crate::model::workspace::{Currency, ItemId};
+use crate::model::money::Currency;
+use crate::model::workspace::ItemId;
 use crate::state::{
     State,
     rate::{Menu, RateDraft},
@@ -14,8 +15,8 @@ pub fn render(draft: &RateDraft, k: &Kit, layers: &mut Vec<El>) {
         fields = fields.child(mode);
     }
     let inherited = draft.parent.filter(|_| draft.inherited);
-    let currency = inherited.map_or(draft.currency, |p| p.currency());
-    let rate = inherited.map(|p| TextEdit::new(p.rate().to_string()));
+    let currency = inherited.map_or(draft.currency, |p| p.hourly_rate.currency());
+    let rate = inherited.map(|p| TextEdit::new(p.hourly_rate.amount().to_string()));
     fields = fields
         .child(rate_field(draft, rate.as_ref().unwrap_or(&draft.rate), k))
         .child(currency_field(draft, currency, k, &mut menus));
@@ -154,7 +155,7 @@ fn save(s: &mut State, tx: &mut Tx) {
     match draft.save(s.storage.as_mut()) {
         Ok(()) => close(s),
         Err(StorageError::InvalidRate) => {
-            draft.error = Some("Enter a number greater than or equal to zero.")
+            draft.error = Some("Enter a nonnegative rate with up to 2 decimal places.")
         }
         Err(_) => draft.error = Some("Could not save this rate."),
     }

@@ -228,7 +228,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
                 running: true,
                 duration,
                 hourly_rate: Default::default(),
-                earnings: 0.,
+                earnings: crate::model::money::Money::ZERO_USD,
             }])
         },
         (440., 320.),

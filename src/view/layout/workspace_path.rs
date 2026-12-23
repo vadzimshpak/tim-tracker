@@ -18,7 +18,7 @@ pub fn render(path: Option<[&str; 3]>, rate: Option<&WorkspaceParams>, k: &Kit) 
         .child(separator())
         .child(segment(task, k).font(k.ty.body_medium).color(k.c.text_base))
         .children(rate.map(|params| {
-            hourly_rate::render(hourly_rate::label(params), k).key("selected-task-rate")
+            hourly_rate::render(hourly_rate::label(params.hourly_rate), k).key("selected-task-rate")
         }))
 }
 

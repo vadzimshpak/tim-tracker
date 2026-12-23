@@ -1,4 +1,4 @@
-use crate::model::workspace::WorkspaceParams;
+use crate::model::money::Money;
 use rune::{Color, El, text};
 use rune_kit::Kit;
 
@@ -6,8 +6,8 @@ pub fn color() -> Color {
     Color::srgb(0x36C987)
 }
 
-pub fn label(params: &WorkspaceParams) -> String {
-    format!("{} {}/h", params.currency().symbol(), params.rate())
+pub fn label(rate: Money) -> String {
+    format!("{} {}/h", rate.currency().symbol(), rate.amount())
 }
 
 pub fn render(value: String, k: &Kit) -> El {
@@ -16,9 +16,9 @@ pub fn render(value: String, k: &Kit) -> El {
 
 #[test]
 fn formats_fractional_hourly_rates() {
-    use crate::model::workspace::Currency;
+    use crate::model::money::Currency;
     assert_eq!(
-        label(&WorkspaceParams::new(42.5, Currency::Eur).unwrap()),
+        label(Money::parse_rate("42.5", Currency::Eur).unwrap()),
         "€ 42.5/h"
     );
 }

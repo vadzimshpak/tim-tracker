@@ -10,7 +10,7 @@ pub(super) fn render(item: ItemId, params: &WorkspaceParams, k: &Kit) -> El {
         ItemId::Project(id) => format!("rate-project-{}", id.0),
         ItemId::Task(id) => format!("rate-task-{}", id.0),
     };
-    let value = hourly_rate::label(params);
+    let value = hourly_rate::label(params.hourly_rate);
     row()
         .key(key)
         .h(28.)

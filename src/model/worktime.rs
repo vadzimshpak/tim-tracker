@@ -1,5 +1,6 @@
 use crate::core::calendar::next_day_start;
-use crate::model::workspace::{TaskId, WorkspaceParams};
+use crate::model::money::Money;
+use crate::model::workspace::TaskId;
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -12,7 +13,7 @@ pub enum WorkTimeError {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TaskSnapshot {
     pub id: TaskId,
-    pub hourly_rate: WorkspaceParams,
+    pub hourly_rate: Money,
 }
 
 #[derive(Clone)]
@@ -43,14 +44,13 @@ impl WorkTime {
         self.task.map(|task| task.id)
     }
 
-    pub fn hourly_rate(&self) -> WorkspaceParams {
-        self.task
-            .map_or(WorkspaceParams::UNASSIGNED, |task| task.hourly_rate)
+    pub fn hourly_rate(&self) -> Option<Money> {
+        self.task.map(|task| task.hourly_rate)
     }
 
-    pub fn earnings_at(&self, now: DateTime<Utc>) -> f64 {
-        let hours = self.duration_at(now).as_seconds_f64() / 3600.0;
-        self.hourly_rate().rate() * hours
+    pub fn earnings_at(&self, now: DateTime<Utc>) -> Money {
+        self.hourly_rate()
+            .map_or(Money::ZERO_USD, |rate| rate.earnings(self.duration_at(now)))
     }
 
     pub fn started_at(&self) -> DateTime<Utc> {

@@ -1,4 +1,4 @@
-use crate::model::workspace::Currency;
+use crate::model::money::Money;
 use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
@@ -53,9 +53,9 @@ impl TimelineEntries {
 
     fn render_total(entries: &[TimelineEntry<'_>]) -> El {
         let accent = hourly_rate::color();
-        let amounts = daily_totals(entries).into_iter().map(|(currency, amount)| {
-            TimeDisplay::render(format_amount(currency, amount), accent)
-                .key(format!("total-today-{}", currency.code()))
+        let amounts = daily_totals(entries).into_iter().map(|amount| {
+            TimeDisplay::render(format_amount(amount), accent)
+                .key(format!("total-today-{}", amount.currency().code()))
                 .font(TextStyle::new(18., 600.))
         });
         row()
@@ -128,8 +128,8 @@ impl TimelineEntries {
     }
 
     fn render_amounts(entry: &TimelineEntry<'_>, color: Color) -> El {
-        let rate = hourly_rate::label(&entry.hourly_rate);
-        let earned = format_amount(entry.hourly_rate.currency(), entry.earnings);
+        let rate = hourly_rate::label(entry.hourly_rate.unwrap_or(Money::ZERO_USD));
+        let earned = format_amount(entry.earnings);
         col()
             .w(AMOUNT_WIDTH)
             .items_end()
@@ -188,6 +188,6 @@ impl TimelineEntries {
     }
 }
 
-fn format_amount(currency: Currency, amount: f64) -> String {
-    format!("{} {amount:.2}", currency.symbol())
+fn format_amount(amount: Money) -> String {
+    format!("{} {:.2}", amount.currency().symbol(), amount.amount())
 }

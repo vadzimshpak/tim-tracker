@@ -270,7 +270,8 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
 
 #[test]
 fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
-    use crate::model::workspace::{Currency, TaskId, WorkspaceParams};
+    use crate::model::money::Currency;
+    use crate::model::workspace::{TaskId, WorkspaceParams};
     let mut rt = projects_page();
     let mut t = 0.1;
     let mut click = |rt: &mut Runtime<State>, key: &str| {
@@ -291,7 +292,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     click(&mut rt, "option1");
     assert_eq!(rt.state.rate.as_ref().unwrap().currency, Currency::Eur);
     click(&mut rt, "rate-save");
-    let base = WorkspaceParams::new(42.5, Currency::Eur).unwrap();
+    let base = WorkspaceParams::parse_rate("42.5", Currency::Eur).unwrap();
     assert_eq!(
         rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
         base
@@ -319,20 +320,29 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     let draft = rt.state.rate.as_ref().unwrap();
     assert_eq!(
         draft.parent,
-        Some(WorkspaceParams::new(75., Currency::Eur).unwrap())
+        Some(WorkspaceParams::parse_rate("75", Currency::Eur).unwrap())
     );
     assert!(draft.inherited);
     assert_eq!(rt.state.selected_task, None);
     click(&mut rt, "rate-cancel");
     assert!(rt.state.rate.is_none());
-    assert_eq!(rt.state.storage.task_params(TaskId(1)).unwrap().rate(), 75.);
+    assert_eq!(
+        rt.state
+            .storage
+            .task_params(TaskId(1))
+            .unwrap()
+            .hourly_rate
+            .amount(),
+        rust_decimal::Decimal::from(75)
+    );
     let warnings = rt.key_warnings().unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
 fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
-    use crate::model::workspace::{Currency, WorkspaceParams};
+    use crate::model::money::Currency;
+    use crate::model::workspace::WorkspaceParams;
     let mut rt = projects_page();
     rt.click("add-workspace");
     rt.frame(1.);
@@ -346,12 +356,16 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
     rt.click("rate-save");
     rt.frame(4.);
     assert!(rt.presented("rate-error").is_some());
+    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("12,345"));
+    rt.click("rate-save");
+    rt.frame(4.5);
+    assert!(rt.presented("rate-error").is_some());
     rt.click("rate-cancel");
     rt.frame(5.);
     assert!(rt.state.rate.is_none());
     assert_eq!(
         rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
-        WorkspaceParams::new(20.0, Currency::Usd).unwrap()
+        WorkspaceParams::parse_rate("20", Currency::Usd).unwrap()
     );
 }
 

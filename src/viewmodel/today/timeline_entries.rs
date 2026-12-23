@@ -1,5 +1,5 @@
 use crate::core::storage::Storage;
-use crate::model::workspace::{Currency, WorkspaceParams};
+use crate::model::money::{Currency, Money};
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]
@@ -12,30 +12,25 @@ pub struct TimelineEntry<'a> {
     pub end: NaiveTime,
     pub running: bool,
     pub duration: Duration,
-    pub hourly_rate: WorkspaceParams,
-    pub earnings: f64,
+    pub hourly_rate: Option<Money>,
+    pub earnings: Money,
 }
 
 pub fn daily_duration(entries: &[TimelineEntry<'_>]) -> Duration {
     entries.iter().map(|entry| entry.duration).sum()
 }
 
-pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<(Currency, f64)> {
-    let mut totals = Vec::new();
-    for currency in Currency::ALL {
-        let total = entries
-            .iter()
-            .filter(|entry| {
-                entry.hourly_rate.currency() == currency && entry.hourly_rate.rate() > 0.
-            })
-            .map(|entry| entry.earnings)
-            .reduce(|sum, amount| sum + amount);
-        if let Some(amount) = total {
-            totals.push((currency, amount));
-        }
-    }
+pub fn daily_totals(entries: &[TimelineEntry<'_>]) -> Vec<Money> {
+    let earnings = entries
+        .iter()
+        .filter(|entry| entry.hourly_rate.is_some())
+        .map(|entry| entry.earnings);
+    let mut totals: Vec<_> = Currency::ALL
+        .into_iter()
+        .filter_map(|currency| Money::total_for(currency, earnings.clone()))
+        .collect();
     if totals.is_empty() {
-        totals.push((Currency::Usd, 0.));
+        totals.push(Money::ZERO_USD);
     }
     totals
 }

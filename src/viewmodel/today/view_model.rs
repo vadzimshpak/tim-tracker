@@ -101,10 +101,13 @@ impl TodayViewModel {
             if task.completed {
                 return Err(TimerError::Storage(StorageError::CompletedTask(id)));
             }
-            let hourly_rate = storage.task_params(id).copied().ok_or(TimerError::Storage(
+            let params = storage.task_params(id).copied().ok_or(TimerError::Storage(
                 StorageError::MissingProject(task.project_id),
             ))?;
-            Some(TaskSnapshot { id, hourly_rate })
+            Some(TaskSnapshot {
+                id,
+                hourly_rate: params.hourly_rate,
+            })
         } else {
             None
         };
@@ -200,9 +203,8 @@ impl TodayViewModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::workspace::{
-        Currency, ItemId, ParamOverride, ProjectId, WorkspaceId, WorkspaceParams,
-    };
+    use crate::model::money::{Currency, Money};
+    use crate::model::workspace::{ItemId, ParamOverride, ProjectId, WorkspaceId, WorkspaceParams};
     use crate::storage::memory::MemoryStorage;
     use crate::viewmodel::projects::ProjectLevel;
     use chrono::{Duration, TimeZone};
@@ -242,7 +244,10 @@ mod tests {
         );
         let period = &storage.day(start.date_naive()).unwrap().work_times()[0];
         assert_eq!(period.ended_at(), Some(last.to_utc()));
-        assert_eq!(period.earnings_at(jump.wall.to_utc()), 10.);
+        assert_eq!(
+            period.earnings_at(jump.wall.to_utc()),
+            Money::from_cents(1000, Currency::Usd)
+        );
         vm.toggle_timer(&mut storage, None, jump).unwrap();
         assert!(vm.is_timer_running());
     }
@@ -300,7 +305,7 @@ mod tests {
         let clock = simulated_clock(start - Duration::days(1));
         let task = Some(TaskId(1));
         assert_eq!(daily_duration(&[]), Duration::zero());
-        assert_eq!(daily_totals(&[]), [(Currency::Usd, 0.)]);
+        assert_eq!(daily_totals(&[]), [Money::from_cents(0, Currency::Usd)]);
         for at in [start - Duration::days(1), start, start + Duration::hours(1)] {
             vm.toggle_timer(&mut storage, task, clock(at)).unwrap();
             vm.stop_timer(&mut storage, clock(at + Duration::minutes(30)))
@@ -309,7 +314,7 @@ mod tests {
         storage
             .set_params(
                 ItemId::Task(TaskId(1)),
-                ParamOverride::Custom(WorkspaceParams::new(36., Currency::Eur).unwrap()),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("36", Currency::Eur).unwrap()),
             )
             .unwrap();
         vm.toggle_timer(&mut storage, None, clock(start + Duration::minutes(95)))
@@ -327,10 +332,74 @@ mod tests {
             );
             let totals = daily_totals(&entries);
             assert_eq!(totals.len(), 2);
-            assert_eq!(totals[0], (Currency::Usd, 20.));
-            assert_eq!(totals[1].0, Currency::Eur);
-            assert!((totals[1].1 - seconds as f64 / 100.).abs() < 1e-9);
+            assert_eq!(totals[0], Money::from_cents(2000, Currency::Usd));
+            assert_eq!(totals[1], Money::from_cents(seconds as u64, Currency::Eur));
         }
+    }
+
+    #[test]
+    fn daily_total_sums_rounded_periods_including_the_running_period() {
+        use crate::viewmodel::today::daily_totals;
+        let mut vm = TodayViewModel::default();
+        let mut storage = storage_with_task();
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start);
+        let task = Some(TaskId(1));
+        vm.toggle_timer(&mut storage, task, clock(start)).unwrap();
+        vm.stop_timer(&mut storage, clock(start + Duration::seconds(1)))
+            .unwrap();
+        vm.toggle_timer(&mut storage, task, clock(start + Duration::seconds(2)))
+            .unwrap();
+        let now = start + Duration::seconds(3);
+        for running in [true, false] {
+            if !running {
+                vm.stop_timer(&mut storage, clock(now)).unwrap();
+            }
+            let entries: Vec<_> = vm.entries.entries_at(&storage, now).collect();
+            assert_eq!(entries.len(), 2);
+            assert!(
+                entries
+                    .iter()
+                    .all(|e| e.earnings == Money::from_cents(1, Currency::Usd))
+            );
+            assert_eq!(
+                daily_totals(&entries),
+                [Money::from_cents(2, Currency::Usd)]
+            );
+        }
+    }
+
+    #[test]
+    fn zero_rate_keeps_task_currency_without_extra_unassigned_dollars() {
+        use crate::viewmodel::today::daily_totals;
+        let mut vm = TodayViewModel::default();
+        let mut storage = storage_with_task();
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
+        let clock = simulated_clock(start);
+        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
+        vm.stop_timer(&mut storage, clock(start + Duration::minutes(1)))
+            .unwrap();
+        storage
+            .set_params(
+                ItemId::Workspace(WorkspaceId(1)),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("0", Currency::Eur).unwrap()),
+            )
+            .unwrap();
+        vm.toggle_timer(
+            &mut storage,
+            Some(TaskId(1)),
+            clock(start + Duration::minutes(2)),
+        )
+        .unwrap();
+        let entries: Vec<_> = vm
+            .entries
+            .entries_at(&storage, start + Duration::minutes(3))
+            .collect();
+        assert_eq!(entries[0].earnings, Money::ZERO_USD);
+        assert_eq!(
+            daily_totals(&entries),
+            [Money::from_cents(0, Currency::Eur)]
+        );
     }
 
     #[test]
@@ -341,7 +410,7 @@ mod tests {
         let clock = simulated_clock(start);
         let task = Some(TaskId(1));
         vm.toggle_timer(&mut storage, task, clock(start)).unwrap();
-        let new_rate = WorkspaceParams::new(42.5, Currency::Eur).unwrap();
+        let new_rate = WorkspaceParams::parse_rate("42.5", Currency::Eur).unwrap();
         storage
             .set_params(
                 ItemId::Workspace(WorkspaceId(1)),
@@ -358,9 +427,9 @@ mod tests {
         assert_eq!(live.title, "Task 1");
         assert_eq!(
             live.hourly_rate,
-            WorkspaceParams::new(20., Currency::Usd).unwrap()
+            Some(Money::from_cents(2000, Currency::Usd))
         );
-        assert_eq!(live.earnings, 5.);
+        assert_eq!(live.earnings, Money::from_cents(500, Currency::Usd));
         vm.stop_timer(&mut storage, clock(start + Duration::minutes(30)))
             .unwrap();
         vm.toggle_timer(&mut storage, task, clock(start + Duration::hours(1)))
@@ -370,11 +439,14 @@ mod tests {
             .entries
             .entries_at(&storage, start + Duration::minutes(90));
         let stopped = entries.next().unwrap();
-        assert_eq!(stopped.hourly_rate, WorkspaceParams::default());
-        assert_eq!(stopped.earnings, 10.);
+        assert_eq!(
+            stopped.hourly_rate,
+            Some(WorkspaceParams::default().hourly_rate)
+        );
+        assert_eq!(stopped.earnings, Money::from_cents(1000, Currency::Usd));
         let restarted = entries.next().unwrap();
-        assert_eq!(restarted.hourly_rate, new_rate);
-        assert_eq!(restarted.earnings, 21.25);
+        assert_eq!(restarted.hourly_rate, Some(new_rate.hourly_rate));
+        assert_eq!(restarted.earnings, Money::from_cents(2125, Currency::Eur));
     }
 
     #[test]
@@ -396,11 +468,8 @@ mod tests {
             .unwrap();
         assert_eq!(entry.title, "No task");
         assert_eq!(entry.parents, None);
-        assert_eq!(
-            entry.hourly_rate,
-            WorkspaceParams::new(0., Currency::Usd).unwrap()
-        );
-        assert_eq!(entry.earnings, 0.);
+        assert_eq!(entry.hourly_rate, None);
+        assert_eq!(entry.earnings, Money::from_cents(0, Currency::Usd));
         let stop = start + Duration::minutes(2);
         vm.toggle_timer(&mut storage, None, clock(stop)).unwrap();
         assert!(storage.workspaces().is_empty());
@@ -483,7 +552,7 @@ mod tests {
         storage
             .set_params(
                 ItemId::Task(TaskId(1)),
-                ParamOverride::Custom(WorkspaceParams::new(12., Currency::Gbp).unwrap()),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("12", Currency::Gbp).unwrap()),
             )
             .unwrap();
         vm.follow_clock(&mut storage, clock(now)).unwrap();
@@ -493,7 +562,10 @@ mod tests {
         let current = storage.day(next.date_naive()).unwrap().work_times();
         for period in [first, middle, &current[0]] {
             assert_eq!(period.task_id(), Some(TaskId(1)));
-            assert_eq!(period.hourly_rate(), WorkspaceParams::default());
+            assert_eq!(
+                period.hourly_rate(),
+                Some(WorkspaceParams::default().hourly_rate)
+            );
         }
         assert_eq!(first.ended_at(), Some(midnight.to_utc()));
         assert_eq!(middle.started_at(), midnight.to_utc());

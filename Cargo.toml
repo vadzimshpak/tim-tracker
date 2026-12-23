@@ -10,6 +10,7 @@ hot = ["rune/hot"]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "6f3199d2658d2a831168ba2933b7eed583fd91dc" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6f3199d2658d2a831168ba2933b7eed583fd91dc" }
+rust_decimal = { version = "1.43", default-features = false }
 
 [profile.rune-hot]
 inherits = "dev"

@@ -1,5 +1,6 @@
 use crate::core::storage::{Storage, StorageError};
-use crate::model::workspace::{Currency, ItemId, ParamOverride, WorkspaceParams};
+use crate::model::money::Currency;
+use crate::model::workspace::{ItemId, ParamOverride, WorkspaceParams};
 use rune::TextEdit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,12 +39,12 @@ impl RateDraft {
             }
         };
         let current = custom.or(parent)?;
-        let mut rate = TextEdit::new(current.rate().to_string());
+        let mut rate = TextEdit::new(current.hourly_rate.amount().to_string());
         rate.set_selection(0, rate.text.len());
         Some(Self {
             item,
             rate,
-            currency: current.currency(),
+            currency: current.hourly_rate.currency(),
             parent,
             inherited: custom.is_none(),
             menu: None,
@@ -55,15 +56,9 @@ impl RateDraft {
         let params = if self.inherited {
             ParamOverride::Inherit
         } else {
-            let rate = self
-                .rate
-                .text
-                .trim()
-                .replace(',', ".")
-                .parse()
-                .map_err(|_| StorageError::InvalidRate)?;
             ParamOverride::Custom(
-                WorkspaceParams::new(rate, self.currency).ok_or(StorageError::InvalidRate)?,
+                WorkspaceParams::parse_rate(&self.rate.text, self.currency)
+                    .ok_or(StorageError::InvalidRate)?,
             )
         };
         storage.set_params(self.item, params)
