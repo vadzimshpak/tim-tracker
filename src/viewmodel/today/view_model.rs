@@ -47,6 +47,7 @@ struct Timer {
     task: Option<TaskId>,
     started: ClockReading,
     last_tick: DateTime<Local>,
+    saved_minute: u64,
 }
 
 #[derive(Default)]
@@ -99,6 +100,7 @@ impl TodayViewModel {
             task: selected_task,
             started: clock,
             last_tick: now,
+            saved_minute: 0,
         });
         self.timeline.select_time(now.time());
         Ok(())
@@ -156,10 +158,17 @@ impl TodayViewModel {
             .map_err(TimerError::Storage)?;
             self.timer = None;
         } else {
-            if now.timestamp() != last.timestamp() {
+            // Anchor checkpoints to the start so late ticks do not accumulate drift.
+            let minute = clock
+                .monotonic
+                .duration_since(timer.started.monotonic)
+                .as_secs()
+                / 60;
+            if minute > timer.saved_minute || now.date_naive() != last.date_naive() {
                 timer.id = storage
                     .checkpoint_work_time(timer.id, now)
                     .map_err(TimerError::Storage)?;
+                timer.saved_minute = minute;
             }
             timer.last_tick = now;
         }

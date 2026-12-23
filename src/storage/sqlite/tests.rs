@@ -88,10 +88,11 @@ fn a_restart_stops_at_the_last_confirmed_tick_even_across_midnight() {
     assert!(store.active_work_time().unwrap().is_none());
     let first = store.day(start.date_naive()).unwrap().unwrap();
     assert_eq!(first.work_times()[0].duration(), Duration::seconds(3));
-    let end = start + Duration::seconds(7);
+    // The tick at 5 seconds crossed midnight. The later UI tick was not persisted.
+    let end = start + Duration::seconds(5);
     let second = store.day(end.date_naive()).unwrap().unwrap();
     assert_eq!(second.work_times()[0].ended_at(), Some(end.to_utc()));
-    assert_eq!(second.work_times()[0].duration(), Duration::seconds(4));
+    assert_eq!(second.work_times()[0].duration(), Duration::seconds(2));
     drop(store);
     assert!(!dir.open().recovered_timer);
 }
@@ -139,4 +140,31 @@ fn failed_midnight_checkpoint_preserves_previous_saved_tick() {
     let day = store.day(start.date_naive()).unwrap().unwrap();
     assert_eq!(day.work_times()[0].ended_at(), Some(confirmed.to_utc()));
     assert!(store.day(tomorrow.date_naive()).unwrap().is_none());
+}
+
+#[test]
+fn eight_hours_of_second_ticks_write_480_checkpoints_and_stop_immediately() {
+    use crate::viewmodel::today::{ClockReading, TodayViewModel};
+    use std::time::Instant;
+
+    let mut store = SqliteStorage::open(":memory:").unwrap();
+    let mut vm = TodayViewModel::default();
+    let start = Local.with_ymd_and_hms(2026, 1, 1, 9, 0, 0).unwrap();
+    let monotonic = Instant::now();
+    let clock = |seconds| ClockReading {
+        wall: start + Duration::seconds(seconds),
+        monotonic: monotonic + std::time::Duration::from_secs(seconds as u64),
+    };
+    vm.toggle_timer(&mut store, None, clock(0)).unwrap();
+    let initial = store.db.total_changes();
+    for seconds in 1..=8 * 3600 {
+        vm.follow_clock(&mut store, clock(seconds)).unwrap();
+        assert_eq!(vm.elapsed(), Some(Duration::seconds(seconds)));
+        assert_eq!(store.db.total_changes() - initial, seconds as u64 / 60);
+    }
+    assert_eq!(store.db.total_changes() - initial, 480);
+    let stop = clock(8 * 3600 + 17);
+    vm.stop_timer(&mut store, stop).unwrap();
+    let day = store.day(start.date_naive()).unwrap().unwrap();
+    assert_eq!(day.work_times()[0].ended_at(), Some(stop.wall.to_utc()));
 }
