@@ -170,3 +170,47 @@ mod tests {
         assert_eq!(vm.visible_minutes(), 1440);
     }
 }
+
+#[test]
+fn spring_skips_missing_hour_and_fall_distinguishes_both_occurrences() {
+    let berlin = chrono_tz::Europe::Berlin;
+    let mut vm = TimelineViewModel::default();
+    let spring = DaySpan::new(
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        berlin,
+    )
+    .unwrap();
+    vm.set_day(spring);
+    assert_eq!(vm.day_minutes(), 1380);
+    assert_eq!(vm.label(119), "01:59");
+    assert_eq!(vm.label(120), "03:00");
+    vm.scroll(1000.);
+    assert_eq!(vm.label(vm.selected_minute()), "23:59");
+    let fall = DaySpan::new(
+        chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+        berlin,
+    )
+    .unwrap();
+    vm.set_day(fall);
+    assert_eq!(vm.day_minutes(), 1500);
+    assert_eq!(vm.label(130), "02:10 +02:00");
+    assert_eq!(vm.label(190), "02:10 +01:00");
+    vm.zoom(0.001);
+    assert_eq!(vm.visible_minutes(), 1500);
+    vm.scroll(1000.);
+    assert_eq!(vm.selected_minute(), 1499);
+}
+
+#[test]
+fn non_hour_changes_and_missing_dates_have_real_day_boundaries() {
+    let date = chrono::NaiveDate::from_ymd_opt(2026, 4, 5).unwrap();
+    let day = DaySpan::new(date, chrono_tz::Australia::Lord_Howe).unwrap();
+    assert_eq!((day.end - day.start).num_minutes(), 1470);
+    let skipped = chrono::NaiveDate::from_ymd_opt(2011, 12, 30).unwrap();
+    assert!(DaySpan::new(skipped, chrono_tz::Pacific::Apia).is_none());
+    let prior = DaySpan::new(skipped.pred_opt().unwrap(), chrono_tz::Pacific::Apia).unwrap();
+    assert_eq!(
+        prior.end.with_timezone(&prior.zone).date_naive(),
+        skipped.succ_opt().unwrap()
+    );
+}

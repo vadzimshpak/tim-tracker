@@ -170,3 +170,64 @@ fn eight_hours_of_second_ticks_write_480_checkpoints_and_stop_immediately() {
     let day = store.day(start.date_naive()).unwrap().unwrap();
     assert_eq!(day.work_times()[0].ended_at(), Some(stop.wall.to_utc()));
 }
+
+#[test]
+fn berlin_fall_back_uses_real_duration_and_keeps_history_after_reopening() {
+    use crate::viewmodel::today::{ClockReading, TimelineEntriesViewModel, TodayViewModel};
+    use chrono::Utc;
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    store.settings.timezone = chrono_tz::Europe::Berlin;
+    let start = Utc.with_ymd_and_hms(2026, 10, 25, 0, 50, 0).unwrap();
+    let wall = start.with_timezone(&Local);
+    let monotonic = std::time::Instant::now();
+    let mut vm = TodayViewModel::default();
+    vm.toggle_timer(&mut store, None, ClockReading { wall, monotonic })
+        .unwrap();
+    let end = wall + Duration::minutes(20);
+    vm.follow_clock(
+        &mut store,
+        ClockReading {
+            wall: end,
+            monotonic: monotonic + std::time::Duration::from_secs(1200),
+        },
+    )
+    .unwrap();
+    assert!(vm.is_timer_running());
+    let entries = TimelineEntriesViewModel::load(&store, end).unwrap();
+    let row = &entries.items[0];
+    assert_eq!(row.start.format("%H:%M").to_string(), "02:50");
+    assert_eq!(row.end.format("%H:%M").to_string(), "02:10");
+    assert_eq!(
+        vm.timeline.second_at(row.end.to_utc()) - vm.timeline.second_at(row.start.to_utc()),
+        1200
+    );
+    assert_eq!(entries.summary.duration, Duration::minutes(20));
+    drop(store);
+    let mut store = dir.open();
+    store.settings.timezone = chrono_tz::America::New_York;
+    let day = store.day(start.date_naive()).unwrap().unwrap();
+    assert_eq!(day.span.zone, chrono_tz::Europe::Berlin);
+    assert_eq!(day.work_times()[0].duration(), Duration::minutes(20));
+}
+
+#[test]
+fn split_follows_working_midnight_in_a_zone_with_a_fractional_offset() {
+    let mut store = SqliteStorage::open(":memory:").unwrap();
+    let zone = chrono_tz::Asia::Kathmandu;
+    store.settings.timezone = zone;
+    let midnight = zone.with_ymd_and_hms(2026, 1, 2, 0, 0, 0).unwrap();
+    let at = midnight.with_timezone(&Local);
+    let id = store
+        .start_work_time(None, at - Duration::seconds(11))
+        .unwrap();
+    store
+        .finish_work_time(id, at + Duration::seconds(7))
+        .unwrap();
+    let date = midnight.date_naive();
+    let before = store.day(date.pred_opt().unwrap()).unwrap().unwrap();
+    let after = store.day(date).unwrap().unwrap();
+    assert_eq!(before.work_times()[0].duration(), Duration::seconds(11));
+    assert_eq!(after.work_times()[0].duration(), Duration::seconds(7));
+    assert_eq!(after.work_times()[0].started_at(), midnight.to_utc());
+}
