@@ -23,11 +23,16 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     let [left, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
     assert!(x + w < left);
     assert!((y + h / 2. - top - height / 2.).abs() < 1.);
-    let [px, py, _, _] = rt.presented("period-picker").unwrap().0;
-    assert!((px - x).abs() < 1. && py >= y + h);
+    assert!(rt.presented("range-7").is_none());
+    rt.pointer_move(left + 8., top + height / 2.);
+    rt.frame(0.2);
+    assert!(rt.presented("range-7").is_some());
+    rt.pointer_move(0., 0.);
+    rt.frame(0.2);
+    assert!(rt.presented("range-7").is_none());
     let initial = rt.presented("dashboard-bars").unwrap().0[2];
     assert_eq!(rt.state.dashboard.range, Period::Week);
-    rt.click("range-month");
+    choose_period(&mut rt, "range-month");
     rt.frame(0.15);
     assert_eq!(rt.state.dashboard.range, Period::CurrentMonth);
     for (days, period) in [
@@ -35,19 +40,19 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
         (30, Period::ThirtyDays),
         (7, Period::Week),
     ] {
-        rt.click(&format!("range-{days}"));
+        choose_period(&mut rt, &format!("range-{days}"));
         rt.frame(0.2);
         assert_eq!(rt.state.dashboard.range, period);
         assert!(rt.presented(&format!("date-{}", days - 1)).is_some());
     }
-    rt.click("range-30");
+    choose_period(&mut rt, "range-30");
     rt.set_viewport((560., 650.), 1.);
     rt.frame(0.3);
     rt.frame(1.0);
     rt.frame(1.1);
     let [_, y, _, h] = rt.presented("dashboard-metrics").unwrap().0;
-    let [_, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
-    assert!(rt.presented("period-picker").unwrap().0[1] >= top + height);
+    let [_, top, _, _] = rt.presented("dashboard-dates").unwrap().0;
+    choose_period(&mut rt, "range-7");
     assert!(top >= y + h);
     let narrow = rt.presented("dashboard-bars").unwrap().0[2];
     assert!(narrow > 80. && narrow < initial);
@@ -67,7 +72,7 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
     rt.enable_key_warnings();
     rt.frame(0.);
     rt.frame(0.1);
-    rt.click("range-30");
+    choose_period(&mut rt, "range-30");
     rt.frame(0.2);
     rt.frame(1.);
     let days = Period::ThirtyDays.demo(chrono::Utc::now().date_naive());
@@ -114,7 +119,7 @@ fn grouping_changes_bars_and_preserves_day_range() {
     rt.enable_key_warnings();
     rt.frame(0.);
     rt.frame(0.1);
-    rt.click("range-14");
+    choose_period(&mut rt, "range-14");
     rt.frame(0.2);
     for (key, group) in [
         ("group-months", Grouping::Months),
@@ -124,7 +129,10 @@ fn grouping_changes_bars_and_preserves_day_range() {
         rt.click(key);
         rt.frame(0.3);
         assert_eq!(rt.state.dashboard.grouping, group);
-        assert_eq!(rt.presented("range-14").is_some(), group == Grouping::Days);
+        assert_eq!(
+            rt.presented("period-chevron").is_some(),
+            group == Grouping::Days
+        );
         let [x, y, w, h] = rt.presented("bars-0").unwrap().0;
         rt.pointer_move(x + w / 2., y + h / 2.);
         rt.frame(0.2);
@@ -133,4 +141,23 @@ fn grouping_changes_bars_and_preserves_day_range() {
     assert_eq!(rt.state.dashboard.range, Period::TwoWeeks);
     assert!(rt.presented("bars-13").is_some());
     assert!(rt.key_warnings().unwrap().is_empty());
+}
+
+fn choose_period(rt: &mut Runtime<State>, key: &str) {
+    rt.pointer_move(0., 0.);
+    rt.frame(0.1);
+    let [x, y, w, h] = rt.presented("dashboard-dates").unwrap().0;
+    rt.pointer_move(x + w / 2., y + h / 2.);
+    rt.frame(0.1);
+    rt.frame(0.2);
+    let [mx, my, mw, mh] = rt.presented(key).unwrap().0;
+    assert!(my >= y + h - 1.);
+    rt.pointer_move(x + w / 2., y + h + 1.);
+    rt.frame(0.016);
+    rt.pointer_move(mx + mw / 2., my + mh / 2.);
+    rt.frame(0.016);
+    assert!(rt.presented(key).is_some());
+    rt.click(key);
+    rt.frame(0.2);
+    assert!(rt.presented(key).is_none());
 }

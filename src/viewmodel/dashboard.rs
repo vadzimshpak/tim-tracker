@@ -6,6 +6,13 @@ pub struct DashboardViewModel {
     pub grouping: Grouping,
     pub chart_width: f32,
     pub hovered_index: Option<usize>,
+    pub period_hover: Option<PeriodHover>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PeriodHover {
+    Dates,
+    Menu,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

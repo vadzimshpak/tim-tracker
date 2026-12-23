@@ -6,7 +6,7 @@ use chrono::Datelike;
 use rune::{El, TextStyle, col, row, text};
 use rune_kit::Kit;
 
-pub fn render(s: &State, k: &Kit) -> El {
+pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
     let now = chrono::Utc::now();
     let today = s
         .settings()
@@ -57,16 +57,7 @@ pub fn render(s: &State, k: &Kit) -> El {
                         .flex_wrap()
                         .gap(8.)
                         .child(metrics(vm.metrics(&stats), k))
-                        .child(
-                            text(dates)
-                                .key("dashboard-dates")
-                                .font(k.ty.body_medium)
-                                .color(k.c.text_base),
-                        ),
-                )
-                .children(
-                    (vm.grouping == Grouping::Days)
-                        .then(|| period_picker(vm.range, k).key("period-picker")),
+                        .child(period_picker(dates, vm, k, overlays)),
                 )
                 .child(chart(&stats, vm, k)),
         )
