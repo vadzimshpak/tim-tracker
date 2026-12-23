@@ -13,11 +13,15 @@ pub fn render(s: &State, k: &Kit) -> El {
         .map_or(now.date_naive(), |day| day.date);
     let vm = &s.dashboard;
     let days = vm.range.demo(today);
-    let dates = format!(
-        "{} \u{2013} {}",
-        days[0].date.format("%b %-d"),
-        today.format("%b %-d")
-    );
+    let dates = if vm.range == Period::CurrentMonth {
+        today.format("%B %Y").to_string()
+    } else {
+        format!(
+            "{} - {}",
+            days[0].date.format("%b %-d"),
+            today.format("%b %-d")
+        )
+    };
     col()
         .w_full()
         .h_full()
@@ -44,29 +48,44 @@ pub fn render(s: &State, k: &Kit) -> El {
                                 .color(Color::srgb(0xE6B975))
                                 .grow(1.),
                         )
-                        .child(period_picker(vm.range, k)),
+                        .child(text(dates).font(k.ty.body_medium).color(k.c.text_base)),
                 )
-                .child(text(dates).font(k.ty.body_medium).color(k.c.text_base))
-                .child(chart(&days, vm.chart_width, k)),
+                .child(period_picker(vm.range, k))
+                .child(chart(&days, vm, k)),
         )
 }
 
 fn period_picker(current: Period, k: &Kit) -> El {
     row()
+        .w(186.)
         .padding(3.)
         .radius(8.)
         .fill(Color::srgb(0x131416))
         .children(Period::ALL.map(|period| {
             let selected = period == current;
+            let (key, title) = match period {
+                Period::Week => ("range-7", "7D"),
+                Period::TwoWeeks => ("range-14", "14D"),
+                Period::ThirtyDays => ("range-30", "30D"),
+                Period::CurrentMonth => ("range-month", "Month"),
+            };
             let button = el()
-                .key(format!("range-{}", period.days()))
+                .key(key)
                 .role("button")
                 .cursor(Cursor::Pointer)
-                .size(40., 26.)
+                .size(
+                    if period == Period::CurrentMonth {
+                        60.
+                    } else {
+                        40.
+                    },
+                    26.,
+                )
                 .center()
                 .radius(5.)
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     s.dashboard.range = period;
+                    s.dashboard.hovered_day = None;
                     tx.instant();
                 });
             let button = if selected {
@@ -74,14 +93,10 @@ fn period_picker(current: Period, k: &Kit) -> El {
             } else {
                 button.hover(k.c.surface_hover)
             };
-            button.child(
-                text(format!("{}D", period.days()))
-                    .font(k.ty.small)
-                    .color(if selected {
-                        k.c.text_base
-                    } else {
-                        k.c.text_muted
-                    }),
-            )
+            button.child(text(title).font(k.ty.small).color(if selected {
+                k.c.text_base
+            } else {
+                k.c.text_muted
+            }))
         }))
 }

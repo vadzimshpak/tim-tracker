@@ -1,33 +1,42 @@
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate};
 
 #[derive(Default)]
 pub struct DashboardViewModel {
     pub range: Period,
     pub chart_width: f32,
+    pub hovered_day: Option<usize>,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Period {
     #[default]
     Week,
     TwoWeeks,
     ThirtyDays,
+    CurrentMonth,
 }
 
 impl Period {
-    pub const ALL: [Self; 3] = [Self::Week, Self::TwoWeeks, Self::ThirtyDays];
+    pub const ALL: [Self; 4] = [
+        Self::Week,
+        Self::TwoWeeks,
+        Self::ThirtyDays,
+        Self::CurrentMonth,
+    ];
 
-    pub fn days(self) -> usize {
+    pub fn days(self, today: NaiveDate) -> usize {
         match self {
             Self::Week => 7,
             Self::TwoWeeks => 14,
             Self::ThirtyDays => 30,
+            Self::CurrentMonth => today.day() as usize,
         }
     }
 
     pub fn demo(self, today: NaiveDate) -> Vec<DailyStats> {
         // Oldest to newest, in whole USD and completed tasks.
-        const SAMPLE: [(u32, u32); 30] = [
+        const SAMPLE: [(u32, u32); 31] = [
+            (120, 4),
             (80, 3),
             (105, 5),
             (125, 3),
@@ -59,11 +68,12 @@ impl Period {
             (190, 5),
             (75, 4),
         ];
-        SAMPLE[SAMPLE.len() - self.days()..]
+        let length = self.days(today);
+        SAMPLE[SAMPLE.len() - length..]
             .iter()
             .enumerate()
             .map(|(i, &(usd, tasks))| DailyStats {
-                date: today - Duration::days((self.days() - 1 - i) as i64),
+                date: today - Duration::days((length - 1 - i) as i64),
                 usd,
                 tasks,
             })
@@ -94,11 +104,22 @@ fn periods_share_the_same_recent_days_across_years() {
     let month = Period::ThirtyDays.demo(today);
     for range in Period::ALL {
         let days = range.demo(today);
-        assert_eq!(days, month[30 - range.days()..]);
+        assert_eq!(days, month[30 - range.days(today)..]);
         assert_eq!(days.last().unwrap().date, today);
         assert!(
             days.windows(2)
                 .all(|pair| pair[0].date.succ_opt() == Some(pair[1].date))
         );
+    }
+}
+
+#[test]
+fn current_month_starts_on_the_first_and_ends_today() {
+    for (year, month, day) in [(2026, 1, 1), (2026, 1, 31), (2024, 2, 29), (2026, 4, 15)] {
+        let today = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+        let days = Period::CurrentMonth.demo(today);
+        assert_eq!(days.len(), day as usize);
+        assert_eq!(days[0].date, today.with_day(1).unwrap());
+        assert_eq!(days.last().unwrap().date, today);
     }
 }
