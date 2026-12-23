@@ -1,3 +1,4 @@
+mod backend;
 mod catalog;
 mod periods;
 mod query;

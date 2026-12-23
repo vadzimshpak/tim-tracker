@@ -5,7 +5,7 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkDayError, WorkTime, WorkTimeId};
+use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
 
 pub struct WorkTimeRecord {
@@ -75,6 +75,20 @@ pub trait Storage {
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>>;
     fn project(&self, id: ProjectId) -> StorageResult<Option<Project>>;
     fn task(&self, id: TaskId) -> StorageResult<Option<Task>>;
+
+    fn snapshot(&self, id: TaskId) -> StorageResult<TaskSnapshot> {
+        let task = self.task(id)?.ok_or(StorageError::MissingTask(id))?;
+        if task.completed {
+            return Err(StorageError::CompletedTask(id));
+        }
+        let params = self
+            .task_params(id)?
+            .ok_or(StorageError::MissingProject(task.project_id))?;
+        Ok(TaskSnapshot {
+            id,
+            hourly_rate: params.hourly_rate,
+        })
+    }
 
     fn task_path(&self, id: TaskId) -> StorageResult<Option<[String; 3]>> {
         let Some(task) = self.task(id)? else {

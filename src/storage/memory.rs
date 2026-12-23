@@ -7,7 +7,7 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime, WorkTimeId};
+use crate::model::worktime::{WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::NaiveDate;
 use chrono::{DateTime, Local};
 use std::collections::{BTreeMap, HashMap};
@@ -30,20 +30,6 @@ fn allocate(last: &mut i64) -> StorageResult<i64> {
 }
 
 impl MemoryStorage {
-    fn snapshot(&self, id: TaskId) -> StorageResult<TaskSnapshot> {
-        let task = self.tasks.get(&id).ok_or(StorageError::MissingTask(id))?;
-        if task.completed {
-            return Err(StorageError::CompletedTask(id));
-        }
-        let params = self
-            .task_params(id)?
-            .ok_or(StorageError::MissingProject(task.project_id))?;
-        Ok(TaskSnapshot {
-            id,
-            hourly_rate: params.hourly_rate,
-        })
-    }
-
     fn update_period(
         &mut self,
         id: WorkTimeId,

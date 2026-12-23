@@ -1,0 +1,159 @@
+use super::{SqliteStorage, catalog, periods, query};
+use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord};
+use crate::model::workspace::{
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
+    WorkspaceParams,
+};
+use crate::model::worktime::{WorkDay, WorkTime, WorkTimeId};
+use chrono::{DateTime, Local, NaiveDate};
+use rusqlite::OptionalExtension;
+
+impl Storage for SqliteStorage {
+    fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT * FROM workspaces WHERE id=?",
+                [id.0],
+                catalog::workspace,
+            )
+            .optional()?)
+    }
+
+    fn project(&self, id: ProjectId) -> StorageResult<Option<Project>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT * FROM projects WHERE id=?",
+                [id.0],
+                catalog::project,
+            )
+            .optional()?)
+    }
+
+    fn task(&self, id: TaskId) -> StorageResult<Option<Task>> {
+        catalog::task_by_id(&self.db, id)
+    }
+
+    fn workspaces(&self) -> StorageResult<Vec<Workspace>> {
+        catalog::list(&self.db, "SELECT * FROM workspaces", [], catalog::workspace)
+    }
+
+    fn projects_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Project>> {
+        catalog::list(
+            &self.db,
+            "SELECT * FROM projects WHERE workspace_id=?",
+            [id.0],
+            catalog::project,
+        )
+    }
+
+    fn tasks_by_project(&self, id: ProjectId) -> StorageResult<Vec<Task>> {
+        catalog::list(
+            &self.db,
+            "SELECT * FROM tasks WHERE project_id=?",
+            [id.0],
+            catalog::task,
+        )
+    }
+
+    fn tasks_by_workspace(&self, id: WorkspaceId) -> StorageResult<Vec<Task>> {
+        catalog::list(
+            &self.db,
+            "SELECT t.* FROM tasks t JOIN projects p ON t.project_id=p.id WHERE p.workspace_id=?",
+            [id.0],
+            catalog::task,
+        )
+    }
+
+    fn create_workspace(&mut self, title: &str) -> StorageResult<WorkspaceId> {
+        catalog::create_workspace(&self.db, title)
+    }
+
+    fn create_project(&mut self, id: WorkspaceId, title: &str) -> StorageResult<ProjectId> {
+        catalog::create_project(&self.db, id, title)
+    }
+
+    fn create_task(&mut self, id: ProjectId, title: &str) -> StorageResult<TaskId> {
+        catalog::create_task(&self.db, id, title)
+    }
+
+    fn set_params(
+        &mut self,
+        item: ItemId,
+        params: ParamOverride<WorkspaceParams>,
+    ) -> StorageResult<()> {
+        catalog::set_params(&self.db, item, params)
+    }
+
+    fn rename(&mut self, item: ItemId, title: &str) -> StorageResult<()> {
+        catalog::rename(&self.db, item, title)
+    }
+
+    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
+        let tx = self.db.transaction()?;
+        if let Some(period) = periods::active(&tx)?.filter(|p| p.task_id() == Some(id)) {
+            periods::update(&tx, period.id, at.date_naive(), Some(at))?;
+        }
+        if tx.execute("UPDATE tasks SET completed=1 WHERE id=?", [id.0])? == 0 {
+            return Err(StorageError::MissingTask(id));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn work_times(&self, filter: WorkTimeFilter) -> StorageResult<Vec<WorkTimeRecord>> {
+        query::work_times(&self.db, filter)
+    }
+
+    fn active_work_time(&self) -> StorageResult<Option<WorkTime>> {
+        periods::active(&self.db)
+    }
+
+    fn day(&self, date: NaiveDate) -> StorageResult<Option<WorkDay>> {
+        periods::day(&self.db, date)
+    }
+
+    fn start_work_time(
+        &mut self,
+        task: Option<TaskId>,
+        at: DateTime<Local>,
+    ) -> StorageResult<WorkTimeId> {
+        let tx = self.db.unchecked_transaction()?;
+        let snapshot = task.map(|id| self.snapshot(id)).transpose()?;
+        let id = periods::start(&tx, snapshot, at)?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()> {
+        let tx = self.db.transaction()?;
+        periods::update(&tx, id, at.date_naive(), Some(at))?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn continue_work_time(&mut self, id: WorkTimeId, date: NaiveDate) -> StorageResult<WorkTimeId> {
+        let tx = self.db.transaction()?;
+        let next = periods::update(&tx, id, date, None)?;
+        tx.commit()?;
+        Ok(next)
+    }
+}
+
+#[test]
+fn failed_archive_rolls_back_even_after_a_midnight_split() {
+    use chrono::{Duration, TimeZone};
+    let mut store = SqliteStorage::open(":memory:").unwrap();
+    let w = store.create_workspace("W").unwrap();
+    let p = store.create_project(w, "P").unwrap();
+    let t = store.create_task(p, "T").unwrap();
+    let at = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let id = store.start_work_time(Some(t), at).unwrap();
+    store.db.execute_batch("CREATE TRIGGER fail_archive BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+    let tomorrow = at + Duration::days(1);
+    assert!(store.complete_task(t, tomorrow).is_err());
+    assert_eq!(store.active_work_time().unwrap().unwrap().id, id);
+    assert!(store.day(tomorrow.date_naive()).unwrap().is_none());
+    assert!(!store.task(t).unwrap().unwrap().completed);
+}
