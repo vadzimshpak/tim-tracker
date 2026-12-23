@@ -37,6 +37,12 @@ pub enum TimerError {
     ClockChanged,
 }
 
+enum TimerAction {
+    Tick,
+    Stop,
+    Complete(TaskId),
+}
+
 struct Timer {
     id: WorkTimeId,
     task: Option<TaskId>,
@@ -104,7 +110,7 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         clock: ClockReading,
     ) -> Result<(), TimerError> {
-        self.advance(storage, clock, true)
+        self.advance(storage, clock, TimerAction::Stop)
     }
 
     pub fn follow_clock(
@@ -112,14 +118,29 @@ impl TodayViewModel {
         storage: &mut dyn Storage,
         clock: ClockReading,
     ) -> Result<(), TimerError> {
-        self.advance(storage, clock, false)
+        self.advance(storage, clock, TimerAction::Tick)
+    }
+
+    pub fn complete_task(
+        &mut self,
+        storage: &mut dyn Storage,
+        id: TaskId,
+        clock: ClockReading,
+    ) -> Result<(), TimerError> {
+        if self.running_task() == Some(id) {
+            self.advance(storage, clock, TimerAction::Complete(id))
+        } else {
+            storage
+                .complete_task(id, clock.wall)
+                .map_err(TimerError::Storage)
+        }
     }
 
     fn advance(
         &mut self,
         storage: &mut dyn Storage,
         clock: ClockReading,
-        stop: bool,
+        action: TimerAction,
     ) -> Result<(), TimerError> {
         let Some(timer) = &mut self.timer else {
             return Ok(());
@@ -128,10 +149,12 @@ impl TodayViewModel {
         let changed =
             clock.drift_exceeds_limit(timer.started) || clock.wall.date_naive() < last.date_naive();
         let now = if changed { last } else { clock.wall.max(last) };
-        if changed || stop {
-            storage
-                .finish_work_time(timer.id, now)
-                .map_err(TimerError::Storage)?;
+        if changed || !matches!(action, TimerAction::Tick) {
+            match action {
+                TimerAction::Complete(id) => storage.complete_task(id, now),
+                _ => storage.finish_work_time(timer.id, now),
+            }
+            .map_err(TimerError::Storage)?;
             self.timer = None;
         } else {
             if now.date_naive() != last.date_naive() {

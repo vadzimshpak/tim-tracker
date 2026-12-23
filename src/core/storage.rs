@@ -2,7 +2,7 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::{WorkDay, WorkDayError, WorkTimeId};
+use crate::model::worktime::{WorkDay, WorkDayError, WorkTime, WorkTimeId};
 use chrono::{DateTime, Local, NaiveDate};
 
 pub type StorageResult<T> = Result<T, StorageError>;
@@ -32,7 +32,7 @@ impl std::fmt::Display for StorageError {
         f.write_str(match self {
             Self::InvalidDay => "The workday is unavailable.",
             Self::Day(error) => match error {
-                WorkDayError::AlreadyRunning => "This day already has a running timer.",
+                WorkDayError::AlreadyRunning => "A timer is already running.",
                 WorkDayError::OverlappingPeriod => "This period overlaps an existing entry.",
                 WorkDayError::WrongDate | WorkDayError::OutsideDay => {
                     "The period falls outside the workday."
@@ -123,9 +123,12 @@ pub trait Storage {
         workspace_id: WorkspaceId,
         title: &str,
     ) -> StorageResult<ProjectId>;
-    fn complete_task(&mut self, id: TaskId) -> StorageResult<()>;
+    /// Close this task's active period and archive it in a single transaction.
+    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 
+    fn active_work_time(&self) -> StorageResult<Option<WorkTime>>;
+    /// There can be only one open period across all dates, including unassigned work.
     fn start_work_time(
         &mut self,
         task: Option<TaskId>,

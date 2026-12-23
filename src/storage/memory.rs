@@ -241,12 +241,13 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
-    fn complete_task(&mut self, id: TaskId) -> StorageResult<()> {
-        let task = self
-            .tasks
-            .get_mut(&id)
-            .ok_or(StorageError::MissingTask(id))?;
+    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
+        let mut task = self.task(id)?.ok_or(StorageError::MissingTask(id))?;
+        if let Some(period) = self.active_work_time()?.filter(|p| p.task_id() == Some(id)) {
+            self.finish_work_time(period.id, at)?;
+        }
         task.completed = true;
+        self.tasks.insert(id, task);
         Ok(())
     }
 
@@ -270,18 +271,32 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
+    fn active_work_time(&self) -> StorageResult<Option<WorkTime>> {
+        Ok(self.days.values().rev().find_map(|day| {
+            day.work_times()
+                .last()
+                .filter(|period| period.is_running())
+                .cloned()
+        }))
+    }
+
     fn start_work_time(
         &mut self,
         task: Option<TaskId>,
         at: DateTime<Local>,
     ) -> StorageResult<WorkTimeId> {
+        if self.active_work_time()?.is_some() {
+            return Err(WorkDayError::AlreadyRunning.into());
+        }
         let snapshot = task.map(|id| self.snapshot(id)).transpose()?;
         let date = at.date_naive();
-        let id = WorkTimeId(allocate(&mut self.last_period)?);
+        let mut last_id = self.last_period;
+        let id = WorkTimeId(allocate(&mut last_id)?);
         self.days
             .entry(date)
             .or_insert_with(|| WorkDay::new(date))
             .add_work_time(WorkTime::start_at(id, snapshot, at.to_utc()))?;
+        self.last_period = last_id;
         Ok(id)
     }
     fn finish_work_time(&mut self, id: WorkTimeId, at: DateTime<Local>) -> StorageResult<()> {
@@ -403,14 +418,34 @@ mod tests {
     }
 
     #[test]
+    fn only_one_active_period_and_failed_completion_preserves_both_records() {
+        let mut storage = storage_with_project();
+        let task = storage.create_task(PROJECT, "First").unwrap();
+        let now = Local::now();
+        let id = storage.start_work_time(Some(task), now).unwrap();
+        assert_eq!(
+            storage.start_work_time(None, now + chrono::Duration::days(1)),
+            Err(StorageError::Day(WorkDayError::AlreadyRunning))
+        );
+        assert!(
+            storage
+                .complete_task(task, now - chrono::Duration::minutes(1))
+                .is_err()
+        );
+        assert!(!storage.task(task).unwrap().unwrap().completed);
+        assert_eq!(storage.active_work_time().unwrap().unwrap().id, id);
+    }
+
+    #[test]
     fn completing_a_task_keeps_its_history_and_project_link() {
         let mut storage = storage_with_project();
         storage.create_task(PROJECT, "Review").unwrap();
+        let start = crate::core::calendar::start_of_day(Local::now().date_naive()).unwrap();
+        storage.start_work_time(Some(FIRST), start).unwrap();
         storage
-            .today_mut()
-            .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
+            .complete_task(FIRST, start + chrono::Duration::minutes(1))
             .unwrap();
-        storage.complete_task(FIRST).unwrap();
+        assert!(storage.active_work_time().unwrap().is_none());
         let period_day = storage.today().unwrap().unwrap();
         let period = &period_day.work_times()[0];
         let archived = period
@@ -430,7 +465,7 @@ mod tests {
             rust_decimal::Decimal::from(10)
         );
         assert_eq!(
-            storage.complete_task(SECOND),
+            storage.complete_task(SECOND, Local::now()),
             Err(StorageError::MissingTask(SECOND))
         );
     }
@@ -671,13 +706,10 @@ mod tests {
             .earliest()
             .unwrap()
             .to_utc();
+        let at = yesterday_noon.with_timezone(&Local);
+        let id = storage.start_work_time(Some(SECOND), at).unwrap();
         storage
-            .day_mut(yesterday)
-            .add_work_time(WorkTime::start_at(
-                WorkTimeId(3),
-                Some(snapshot(SECOND)),
-                yesterday_noon,
-            ))
+            .finish_work_time(id, at + chrono::Duration::minutes(1))
             .unwrap();
         assert!(storage.today().unwrap().is_none());
 
