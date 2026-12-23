@@ -286,7 +286,7 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     click(&mut rt, "option1");
     assert_eq!(rt.state.rate.as_ref().unwrap().currency, Currency::Eur);
     click(&mut rt, "rate-save");
-    let base = WorkspaceParams::new(42.5, Currency::Eur);
+    let base = WorkspaceParams::new(42.5, Currency::Eur).unwrap();
     assert_eq!(
         rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
         base
@@ -312,7 +312,10 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     click(&mut rt, "add-task");
     click(&mut rt, "rate-task-1");
     let draft = rt.state.rate.as_ref().unwrap();
-    assert_eq!(draft.parent, Some(WorkspaceParams::new(75., Currency::Eur)));
+    assert_eq!(
+        draft.parent,
+        Some(WorkspaceParams::new(75., Currency::Eur).unwrap())
+    );
     assert!(draft.inherited);
     assert_eq!(rt.state.selected_task, None);
     click(&mut rt, "rate-cancel");
@@ -343,7 +346,7 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
     assert!(rt.state.rate.is_none());
     assert_eq!(
         rt.state.storage.workspace(WorkspaceId(1)).unwrap().params,
-        WorkspaceParams::new(20.0, Currency::Usd)
+        WorkspaceParams::new(20.0, Currency::Usd).unwrap()
     );
 }
 

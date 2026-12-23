@@ -69,13 +69,21 @@ pub struct WorkspaceParams {
 
 impl Default for WorkspaceParams {
     fn default() -> Self {
-        Self::new(20.0, Currency::Usd)
+        Self {
+            rate: 20.,
+            currency: Currency::Usd,
+        }
     }
 }
 
 impl WorkspaceParams {
-    pub fn new(rate: f64, currency: Currency) -> Self {
-        Self { rate, currency }
+    pub const UNASSIGNED: Self = Self {
+        rate: 0.,
+        currency: Currency::Usd,
+    };
+
+    pub fn new(rate: f64, currency: Currency) -> Option<Self> {
+        (rate.is_finite() && rate >= 0.).then_some(Self { rate, currency })
     }
 
     pub fn rate(&self) -> f64 {
@@ -85,6 +93,14 @@ impl WorkspaceParams {
     pub fn currency(&self) -> Currency {
         self.currency
     }
+}
+
+#[test]
+fn rates_must_be_finite_and_nonnegative() {
+    for rate in [-1., f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(WorkspaceParams::new(rate, Currency::Usd).is_none());
+    }
+    assert!(WorkspaceParams::new(0., Currency::Eur).is_some());
 }
 
 #[derive(Default)]

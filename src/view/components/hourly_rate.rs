@@ -18,7 +18,7 @@ pub fn render(value: String, k: &Kit) -> El {
 fn formats_fractional_hourly_rates() {
     use crate::model::workspace::Currency;
     assert_eq!(
-        label(&WorkspaceParams::new(42.5, Currency::Eur)),
+        label(&WorkspaceParams::new(42.5, Currency::Eur).unwrap()),
         "€ 42.5/h"
     );
 }

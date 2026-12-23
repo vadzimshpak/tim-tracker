@@ -62,7 +62,9 @@ impl RateDraft {
                 .replace(',', ".")
                 .parse()
                 .map_err(|_| StorageError::InvalidRate)?;
-            ParamOverride::Custom(WorkspaceParams::new(rate, self.currency))
+            ParamOverride::Custom(
+                WorkspaceParams::new(rate, self.currency).ok_or(StorageError::InvalidRate)?,
+            )
         };
         storage.set_params(self.item, params)
     }

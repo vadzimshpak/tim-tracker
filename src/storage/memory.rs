@@ -65,11 +65,6 @@ impl Storage for MemoryStorage {
         item: ItemId,
         params: ParamOverride<WorkspaceParams>,
     ) -> Result<(), StorageError> {
-        if let ParamOverride::Custom(value) = &params
-            && (!value.rate().is_finite() || value.rate() < 0.0)
-        {
-            return Err(StorageError::InvalidRate);
-        }
         match item {
             ItemId::Workspace(id) => {
                 let ParamOverride::Custom(value) = params else {
@@ -182,7 +177,7 @@ mod tests {
     fn snapshot(id: TaskId) -> TaskSnapshot {
         TaskSnapshot {
             id,
-            hourly_rate: WorkspaceParams::new(10., Currency::Usd),
+            hourly_rate: WorkspaceParams::new(10., Currency::Usd).unwrap(),
         }
     }
 
@@ -210,7 +205,7 @@ mod tests {
         Workspace {
             id: WORKSPACE,
             title: "Test".into(),
-            params: WorkspaceParams::new(rate, Currency::Usd),
+            params: WorkspaceParams::new(rate, Currency::Usd).unwrap(),
         }
     }
 
@@ -320,8 +315,8 @@ mod tests {
         let workspace = ItemId::Workspace(WORKSPACE);
         let project = ItemId::Project(PROJECT);
         let task = ItemId::Task(FIRST);
-        let custom = WorkspaceParams::new(25.5, Currency::Eur);
-        let base = WorkspaceParams::new(60., Currency::Pln);
+        let custom = WorkspaceParams::new(25.5, Currency::Eur).unwrap();
+        let base = WorkspaceParams::new(60., Currency::Pln).unwrap();
         storage
             .set_params(task, ParamOverride::Custom(custom))
             .unwrap();
@@ -340,13 +335,6 @@ mod tests {
             storage.set_params(workspace, ParamOverride::Inherit),
             Err(StorageError::WorkspaceCannotInherit)
         );
-        for rate in [-1., f64::NAN, f64::INFINITY] {
-            let invalid = ParamOverride::Custom(WorkspaceParams::new(rate, Currency::Usd));
-            assert_eq!(
-                storage.set_params(workspace, invalid),
-                Err(StorageError::InvalidRate)
-            );
-        }
         assert_eq!(storage.task_params(FIRST), Some(&custom));
     }
 
@@ -364,10 +352,10 @@ mod tests {
     fn task_can_override_project_settings_and_return_to_inheritance() {
         let mut storage = storage_with_project();
         let mut project = project();
-        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::Usd));
+        project.params = ParamOverride::Custom(WorkspaceParams::new(20.0, Currency::Usd).unwrap());
         storage.save_project(project).unwrap();
         let mut custom = task(FIRST, "First");
-        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::Usd));
+        custom.params = ParamOverride::Custom(WorkspaceParams::new(0.0, Currency::Usd).unwrap());
         storage.save_task(custom).unwrap();
         assert_eq!(storage.task_params(FIRST).unwrap().rate(), 0.0);
         assert_eq!(storage.project_params(PROJECT).unwrap().rate(), 20.0);

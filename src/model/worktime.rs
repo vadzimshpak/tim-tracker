@@ -1,4 +1,4 @@
-use crate::model::workspace::{Currency, TaskId, WorkspaceParams};
+use crate::model::workspace::{TaskId, WorkspaceParams};
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,9 +43,7 @@ impl WorkTime {
 
     pub fn hourly_rate(&self) -> WorkspaceParams {
         self.task
-            .map_or(WorkspaceParams::new(0.0, Currency::Usd), |task| {
-                task.hourly_rate
-            })
+            .map_or(WorkspaceParams::UNASSIGNED, |task| task.hourly_rate)
     }
 
     pub fn earnings_at(&self, now: DateTime<Utc>) -> f64 {

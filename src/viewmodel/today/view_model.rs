@@ -300,7 +300,7 @@ mod tests {
         storage
             .set_params(
                 ItemId::Task(TaskId(1)),
-                ParamOverride::Custom(WorkspaceParams::new(36., Currency::Eur)),
+                ParamOverride::Custom(WorkspaceParams::new(36., Currency::Eur).unwrap()),
             )
             .unwrap();
         vm.toggle_timer(&mut storage, None, clock(start + Duration::minutes(95)))
@@ -332,7 +332,7 @@ mod tests {
         let clock = simulated_clock(start);
         let task = Some(TaskId(1));
         vm.toggle_timer(&mut storage, task, clock(start)).unwrap();
-        let new_rate = WorkspaceParams::new(42.5, Currency::Eur);
+        let new_rate = WorkspaceParams::new(42.5, Currency::Eur).unwrap();
         storage
             .set_params(
                 ItemId::Workspace(WorkspaceId(1)),
@@ -347,7 +347,10 @@ mod tests {
             .unwrap();
         assert_eq!(live.parents, Some(["Workspace 1", "Project 1"]));
         assert_eq!(live.title, "Task 1");
-        assert_eq!(live.hourly_rate, WorkspaceParams::new(20., Currency::Usd));
+        assert_eq!(
+            live.hourly_rate,
+            WorkspaceParams::new(20., Currency::Usd).unwrap()
+        );
         assert_eq!(live.earnings, 5.);
         vm.stop_timer(&mut storage, clock(start + Duration::minutes(30)))
             .unwrap();
@@ -384,7 +387,10 @@ mod tests {
             .unwrap();
         assert_eq!(entry.title, "No task");
         assert_eq!(entry.parents, None);
-        assert_eq!(entry.hourly_rate, WorkspaceParams::new(0., Currency::Usd));
+        assert_eq!(
+            entry.hourly_rate,
+            WorkspaceParams::new(0., Currency::Usd).unwrap()
+        );
         assert_eq!(entry.earnings, 0.);
         let stop = start + Duration::minutes(2);
         vm.toggle_timer(&mut storage, None, clock(stop)).unwrap();
@@ -415,7 +421,7 @@ mod tests {
         storage
             .set_params(
                 ItemId::Task(TaskId(1)),
-                ParamOverride::Custom(WorkspaceParams::new(12., Currency::Gbp)),
+                ParamOverride::Custom(WorkspaceParams::new(12., Currency::Gbp).unwrap()),
             )
             .unwrap();
         vm.follow_clock(&mut storage, clock(now)).unwrap();
