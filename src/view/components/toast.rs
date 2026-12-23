@@ -40,7 +40,10 @@ fn notice_survives_navigation_and_can_be_dismissed() {
     rt.frame(0.);
     rt.click("today");
     rt.frame(0.5);
-    assert_eq!(rt.state.page, crate::view::navigation::Page::Today);
+    assert_eq!(
+        rt.state.navigation.page,
+        crate::view::navigation::Page::Today
+    );
     assert!(rt.presented("app-toast").is_some());
     rt.click("close");
     rt.frame(1.);

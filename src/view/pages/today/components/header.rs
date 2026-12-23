@@ -79,7 +79,7 @@ impl Header {
         let now = ClockReading::now();
         let result = s
             .today
-            .toggle_timer(s.storage.as_mut(), s.selected_task, now);
+            .toggle_timer(s.storage.as_mut(), s.selection.task, now);
         if let Err(error) = s.handle_timer_result(result) {
             eprintln!("Timer toggle failed: {error:?}");
             return;

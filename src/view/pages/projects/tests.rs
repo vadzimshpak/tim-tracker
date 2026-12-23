@@ -5,10 +5,7 @@ use crate::viewmodel::projects::ProjectLevel;
 use rune::{Env, Runtime};
 
 fn projects_page() -> Runtime<State> {
-    let state = State {
-        page: Page::Projects,
-        ..State::default()
-    };
+    let state = State::on_page(Page::Projects);
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
@@ -112,7 +109,7 @@ fn pencil_edits_names_in_place_without_opening_cards() {
         assert!(rt.presented("rename-input").is_some(), "{kind}");
         key(&mut rt, Key::Text(format!("  {title}  ")), t + 0.2);
         key(&mut rt, Key::Enter, t + 0.3);
-        assert!(rt.state.rename.is_none());
+        assert!(rt.state.editors.rename.is_none());
         let warnings = rt.key_warnings().unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
         if kind != "task" {
@@ -127,7 +124,7 @@ fn pencil_edits_names_in_place_without_opening_cards() {
     );
     assert_eq!(store.project(ProjectId(1)).unwrap().unwrap().title, "Alpha");
     assert_eq!(store.task(TaskId(1)).unwrap().unwrap().title, "Design");
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
 }
 
 #[test]
@@ -140,10 +137,10 @@ fn empty_title_and_escape_keep_the_original_name() {
     rt.frame(2.);
     key(&mut rt, Key::Text("   ".into()), 3.);
     key(&mut rt, Key::Enter, 4.);
-    assert!(rt.state.rename.is_some());
+    assert!(rt.state.editors.rename.is_some());
     key(&mut rt, Key::Text("Draft".into()), 5.);
     key(&mut rt, Key::Escape, 6.);
-    assert!(rt.state.rename.is_none());
+    assert!(rt.state.editors.rename.is_none());
     assert_eq!(
         rt.state
             .storage
@@ -167,7 +164,7 @@ fn leaving_projects_discards_an_unconfirmed_edit() {
     rt.frame(4.);
     rt.click("projects");
     rt.frame(5.);
-    assert!(rt.state.rename.is_none());
+    assert!(rt.state.editors.rename.is_none());
     assert_eq!(
         rt.state
             .storage
@@ -199,11 +196,11 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     ] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, Some(TaskId(1)));
+    assert_eq!(rt.state.selection.task, Some(TaskId(1)));
     assert!(rt.presented("selected-task-rate").is_some());
     click(&mut rt, "task-1");
     assert!(rt.presented("selected-task-rate").is_none());
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
     assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
     assert_eq!(
         rt.state
@@ -224,7 +221,7 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     for key in ["task-1", "today", "timeline-play", "projects", "task-1"] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("selected-task-rate").is_none());
     let periods_day = rt.state.storage.today().unwrap().unwrap();
@@ -264,20 +261,22 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
     ] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, Some(TaskId(1)));
+    assert_eq!(rt.state.selection.task, Some(TaskId(1)));
     assert_eq!(
         rt.state
-            .selected_task
+            .selection
+            .task
             .and_then(|id| rt.state.storage.task_path(id).unwrap()),
         Some(["Workspace 1", "Project 1", "Task 1"].map(String::from))
     );
     for key in ["today", "timeline-play", "projects", "task-2"] {
         click(&mut rt, key);
     }
-    assert_eq!(rt.state.selected_task, Some(TaskId(2)));
+    assert_eq!(rt.state.selection.task, Some(TaskId(2)));
     assert_eq!(
         rt.state
-            .selected_task
+            .selection
+            .task
             .and_then(|id| rt.state.storage.task_path(id).unwrap()),
         Some(["Workspace 1", "Project 1", "Task 2"].map(String::from))
     );
@@ -320,10 +319,13 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
     assert_eq!(rt.state.projects.level, ProjectLevel::Workspaces);
     assert!(rt.presented("rate-mode-trigger").is_none());
     assert!(rt.presented("rate-input").is_some());
-    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("42,50"));
+    rt.update(|s, _| s.editors.rate.as_mut().unwrap().rate.replace_text("42,50"));
     click(&mut rt, "rate-currency-trigger");
     click(&mut rt, "option1");
-    assert_eq!(rt.state.rate.as_ref().unwrap().currency, Currency::Eur);
+    assert_eq!(
+        rt.state.editors.rate.as_ref().unwrap().currency,
+        Currency::Eur
+    );
     click(&mut rt, "rate-save");
     let base = WorkspaceParams::parse_rate("42.5", Currency::Eur).unwrap();
     assert_eq!(
@@ -346,24 +348,24 @@ fn hourly_rate_dialog_edits_currency_and_inherits_from_the_direct_parent() {
             "{key} must have side padding"
         );
     }
-    assert!(rt.state.rate.as_ref().unwrap().inherited);
+    assert!(rt.state.editors.rate.as_ref().unwrap().inherited);
     click(&mut rt, "rate-mode-trigger");
     click(&mut rt, "option1");
-    assert!(!rt.state.rate.as_ref().unwrap().inherited);
-    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("75"));
+    assert!(!rt.state.editors.rate.as_ref().unwrap().inherited);
+    rt.update(|s, _| s.editors.rate.as_mut().unwrap().rate.replace_text("75"));
     click(&mut rt, "rate-save");
     click(&mut rt, "project-1");
     click(&mut rt, "add-task");
     click(&mut rt, "rate-task-1");
-    let draft = rt.state.rate.as_ref().unwrap();
+    let draft = rt.state.editors.rate.as_ref().unwrap();
     assert_eq!(
         draft.parent,
         Some(WorkspaceParams::parse_rate("75", Currency::Eur).unwrap())
     );
     assert!(draft.inherited);
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
     click(&mut rt, "rate-cancel");
-    assert!(rt.state.rate.is_none());
+    assert!(rt.state.editors.rate.is_none());
     assert_eq!(
         rt.state
             .storage
@@ -395,13 +397,13 @@ fn hourly_rate_rejects_invalid_input_and_cancel_discards_changes() {
     rt.click("rate-save");
     rt.frame(4.);
     assert!(rt.presented("rate-error").is_some());
-    rt.update(|s, _| s.rate.as_mut().unwrap().rate.replace_text("12,345"));
+    rt.update(|s, _| s.editors.rate.as_mut().unwrap().rate.replace_text("12,345"));
     rt.click("rate-save");
     rt.frame(4.5);
     assert!(rt.presented("rate-error").is_some());
     rt.click("rate-cancel");
     rt.frame(5.);
-    assert!(rt.state.rate.is_none());
+    assert!(rt.state.editors.rate.is_none());
     assert_eq!(
         rt.state
             .storage
@@ -449,7 +451,7 @@ fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
     assert!(rt.state.today.is_timer_running());
     click(&mut rt, "complete-task-1");
     assert!(!rt.state.today.is_timer_running());
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
     assert_eq!(rt.state.storage.workspaces().unwrap().len(), 1);
     assert!(rt.presented("selected-task-rate").is_none());
     let periods_day = rt.state.storage.today().unwrap().unwrap();
@@ -498,7 +500,7 @@ fn completing_a_different_selection_preserves_the_running_timer() {
         rt.click(key);
         rt.frame(i as f64 + 1.);
     }
-    assert_eq!(rt.state.selected_task, None);
+    assert_eq!(rt.state.selection.task, None);
     assert_eq!(rt.state.today.running_task(), Some(TaskId(1)));
     assert!(rt.state.storage.task(TaskId(2)).unwrap().unwrap().completed);
     rt.click("complete-task-1");

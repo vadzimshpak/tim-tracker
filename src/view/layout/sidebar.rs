@@ -46,10 +46,10 @@ fn render_sidebar_row(s: &State, page: Page, k: &Kit, compact: bool) -> El {
         Page::Settings => ("Settings", &icons::SETTINGS, 0xB6A1F9, 0x7351B9),
     };
     let accent = Color::srgb(if k.dark { dark } else { light });
-    let selected = s.page == page;
+    let selected = s.navigation.page == page;
     let select = move |s: &mut State, tx: &mut Tx| {
         tx.instant();
-        s.page = page;
+        s.navigation.page = page;
         s.refresh();
     };
     let side = k.text_size(36.);

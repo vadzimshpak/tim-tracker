@@ -8,7 +8,7 @@ use rune::{El, ScrollSpec, TextStyle, col, el, text};
 use rune_kit::Kit;
 
 pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
-    if let Some(draft) = &s.rate {
+    if let Some(draft) = &s.editors.rate {
         rate_dialog::render(draft, k, overlays);
     }
     let level = s.projects.level;
@@ -18,7 +18,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
             grid(
                 spaces
                     .iter()
-                    .map(|w| workspace_card::render(w, s.rename.as_ref(), k)),
+                    .map(|w| workspace_card::render(w, s.editors.rename.as_ref(), k)),
                 "workspace",
                 k,
             ),

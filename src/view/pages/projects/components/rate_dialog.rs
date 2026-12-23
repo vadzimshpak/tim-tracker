@@ -49,7 +49,8 @@ fn rate_field(draft: &RateDraft, value: &TextEdit, k: &Kit) -> El {
         .width(None)
         .disabled(draft.inherited)
         .on_edit_opt(|s: &mut State| {
-            s.rate
+            s.editors
+                .rate
                 .as_mut()
                 .filter(|d| !d.inherited)
                 .map(|d| &mut d.rate)
@@ -70,12 +71,12 @@ fn picker(menu: Menu, draft: &RateDraft, options: &[&str], current: &str) -> Sel
         .current(Some(current))
         .open(draft.menu == Some(menu))
         .on_toggle(move |s: &mut State| {
-            if let Some(d) = &mut s.rate {
+            if let Some(d) = &mut s.editors.rate {
                 d.menu = (d.menu != Some(menu)).then_some(menu);
             }
         })
         .on_close(move |s: &mut State| {
-            if let Some(d) = &mut s.rate
+            if let Some(d) = &mut s.editors.rate
                 && d.menu == Some(menu)
             {
                 d.menu = None;
@@ -93,7 +94,7 @@ fn mode_field(draft: &RateDraft, k: &Kit, menus: &mut Vec<El>) -> Option<El> {
     let select = picker(Menu::Mode, draft, &[inherit, "Custom"], current)
         .label("Rate source")
         .on_choose(move |s: &mut State, value, _| {
-            if let Some(d) = &mut s.rate {
+            if let Some(d) = &mut s.editors.rate {
                 d.inherited = value == inherit;
                 d.error = None;
                 d.menu = None;
@@ -113,7 +114,7 @@ fn currency_field(draft: &RateDraft, currency: Currency, k: &Kit, menus: &mut Ve
     .label("Currency")
     .disabled(draft.inherited)
     .on_choose(|s: &mut State, value, _| {
-        if let Some(d) = &mut s.rate
+        if let Some(d) = &mut s.editors.rate
             && let Some(currency) = Currency::ALL.into_iter().find(|c| c.code() == value)
         {
             d.currency = currency;
@@ -145,11 +146,11 @@ fn actions(k: &Kit) -> El {
 }
 
 fn close(s: &mut State) {
-    s.rate = None;
+    s.editors.rate = None;
 }
 
 fn save(s: &mut State, tx: &mut Tx) {
-    let Some(draft) = &mut s.rate else {
+    let Some(draft) = &mut s.editors.rate else {
         return;
     };
     match draft.save(s.storage.as_mut()) {

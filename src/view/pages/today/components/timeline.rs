@@ -262,10 +262,7 @@ fn labels_fade_near_the_cursor() {
 fn tick_canvas_matches_the_scale_and_keeps_the_center_label_aligned() {
     use rune::{Env, Runtime};
 
-    let state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let state = State::on_page(Page::Today);
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
@@ -285,10 +282,7 @@ fn tick_canvas_matches_the_scale_and_keeps_the_center_label_aligned() {
 fn wheel_supports_coarse_scroll_fine_scroll_and_centered_zoom() {
     use rune::{Env, Mods, Runtime, WheelEvent};
 
-    let state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let state = State::on_page(Page::Today);
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
@@ -332,10 +326,7 @@ fn profile_timeline() {
     use std::time::Instant;
 
     for (width, zoom) in [(1000., 1.), (1600., 0.5), (1000., 4.)] {
-        let mut state = State {
-            page: Page::Today,
-            ..State::default()
-        };
+        let mut state = State::on_page(Page::Today);
         state.today.timeline.zoom(zoom);
         let mut rt = Runtime::new(
             state,

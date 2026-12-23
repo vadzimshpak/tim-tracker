@@ -18,7 +18,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     if date_changed && let Some(next) = next_day_start(date) {
         tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
     }
-    let refresh_today = date_changed && s.page == Page::Today;
+    let refresh_today = date_changed && s.navigation.page == Page::Today;
     let Some(last) = s.today.last_tick() else {
         if refresh_today {
             s.refresh_at(now.wall);
@@ -36,7 +36,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
 
         return true;
     }
-    if s.page == Page::Today {
+    if s.navigation.page == Page::Today {
         if date_changed || date != last.date_naive() || !s.today.is_timer_running() {
             s.refresh_at(now.wall);
         } else if let Some(tick) = s.today.last_tick() {
@@ -44,7 +44,7 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         }
     }
     if s.today.is_timer_running()
-        && (now.wall.timestamp() == last.timestamp() || s.page != Page::Today)
+        && (now.wall.timestamp() == last.timestamp() || s.navigation.page != Page::Today)
     {
         return refresh_today;
     }
@@ -69,10 +69,7 @@ fn idle_today_wakes_at_local_midnight_even_after_timer_cancellation() {
     let midnight = Local.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
     let mut now = ClockReading::now();
     now.wall = midnight - Duration::seconds(10);
-    let state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let state = State::on_page(Page::Today);
     let mut rt = Runtime::new(state, |_, _| el(), (1000., 600.), Env::new(true, 1.));
     rt.set_wall_time(now.wall.into());
     rt.frame(0.);

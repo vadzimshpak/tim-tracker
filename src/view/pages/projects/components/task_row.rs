@@ -9,9 +9,9 @@ pub fn render(task: &Task, parent: WorkspaceParams, s: &State, k: &Kit) -> El {
     if task.completed {
         return archived_row(task, k);
     }
-    let selected = s.selected_task == Some(task.id);
+    let selected = s.selection.task == Some(task.id);
     let item = ItemId::Task(task.id);
-    let title = rename::Title::new(item, &task.title, s.rename.as_ref());
+    let title = rename::Title::new(item, &task.title, s.editors.rename.as_ref());
     let id = task.id;
     let (glyph, color, background, border) = if selected {
         (

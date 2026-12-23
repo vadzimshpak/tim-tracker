@@ -9,7 +9,7 @@ use rune_kit::{Kit, glyphs};
 pub fn render(project: &Project, parent: WorkspaceParams, s: &State, k: &Kit) -> El {
     let item = ItemId::Project(project.id);
     card::render(
-        rename::Title::new(item, &project.title, s.rename.as_ref()),
+        rename::Title::new(item, &project.title, s.editors.rename.as_ref()),
         ProjectLevel::Tasks(project.id),
         Some(rate_button::render(
             item,

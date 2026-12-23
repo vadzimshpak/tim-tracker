@@ -47,7 +47,7 @@ impl<'a> Title<'a> {
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     let mut editor = TextEdit::new(value.clone());
                     editor.set_selection(0, value.len());
-                    s.rename = Some(RenameDraft { item, editor });
+                    s.editors.rename = Some(RenameDraft { item, editor });
                     tx.instant();
                     tx.focus("rename-input", false);
                 })
@@ -71,13 +71,14 @@ impl<'a> Title<'a> {
             .label("Name")
             .placeholder("Enter a name")
             .on_edit_opt(move |s: &mut State| {
-                s.rename
+                s.editors
+                    .rename
                     .as_mut()
                     .filter(|d| d.item == item)
                     .map(|d| &mut d.editor)
             })
             .on_key_preview(move |s: &mut State, ev, tx| {
-                let Some(draft) = s.rename.as_ref().filter(|d| d.item == item) else {
+                let Some(draft) = s.editors.rename.as_ref().filter(|d| d.item == item) else {
                     return false;
                 };
                 if ev.mods != Mods::NONE || draft.editor.preedit().is_some() {
@@ -96,14 +97,14 @@ impl<'a> Title<'a> {
                     }
                     _ => return false,
                 }
-                s.rename = None;
+                s.editors.rename = None;
                 s.refresh();
                 tx.instant();
                 true
             })
             .on_blur(move |s: &mut State, tx: &mut Tx| {
-                if s.rename.as_ref().is_some_and(|d| d.item == item) {
-                    s.rename = None;
+                if s.editors.rename.as_ref().is_some_and(|d| d.item == item) {
+                    s.editors.rename = None;
                     tx.instant();
                 }
             })

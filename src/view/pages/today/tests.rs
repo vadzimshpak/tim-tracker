@@ -6,10 +6,7 @@ fn periods_fill_remaining_window_height() {
     use rune::{Env, Runtime};
 
     let viewport = |height| {
-        let state = State {
-            page: Page::Today,
-            ..State::default()
-        };
+        let state = State::on_page(Page::Today);
         let mut rt = Runtime::new(
             state,
             crate::view::mainview::view,
@@ -35,10 +32,7 @@ fn periods_fill_remaining_window_height() {
 fn starting_timer_reveals_the_new_period_in_a_long_list() {
     use rune::{Env, Runtime};
 
-    let mut state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let mut state = State::on_page(Page::Today);
     let start = crate::core::calendar::start_of_day(chrono::Local::now().date_naive()).unwrap();
     for i in 0..12 {
         let at = start + chrono::Duration::seconds(i);
@@ -75,10 +69,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
 fn timer_records_a_period_and_locks_timeline_until_stop() {
     use rune::{Env, Runtime, WheelEvent};
 
-    let state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let state = State::on_page(Page::Today);
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
@@ -132,10 +123,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
 fn returning_to_today_preserves_timer_and_timeline() {
     use rune::{Env, Runtime};
 
-    let mut state = State {
-        page: Page::Today,
-        ..State::default()
-    };
+    let mut state = State::on_page(Page::Today);
     state.today.timeline.scroll(2.0);
     state.today.timeline.zoom(2.0);
     let mut rt = Runtime::new(
@@ -150,10 +138,10 @@ fn returning_to_today_preserves_timer_and_timeline() {
     let selected = rt.state.today.timeline.selected_minute();
     rt.click("projects");
     rt.frame(0.2);
-    assert_eq!(rt.state.page, Page::Projects);
+    assert_eq!(rt.state.navigation.page, Page::Projects);
     rt.click("today");
     rt.frame(0.3);
-    assert_eq!(rt.state.page, Page::Today);
+    assert_eq!(rt.state.navigation.page, Page::Today);
     assert!(rt.state.today.is_timer_running());
     assert_eq!(rt.state.today.timeline.selected_minute(), selected);
     assert_eq!(rt.state.today.timeline.visible_minutes(), 120);
@@ -179,7 +167,7 @@ fn space_toggles_once_per_press_on_today() {
     assert!(!rt.state.today.is_timer_running());
 
     rt.update(|state, tx| {
-        state.page = Page::Today;
+        state.navigation.page = Page::Today;
         tx.instant();
     });
     rt.frame(0.2);

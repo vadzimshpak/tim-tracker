@@ -26,7 +26,7 @@ pub(super) fn render(item: ItemId, params: &WorkspaceParams, k: &Kit) -> El {
         .child(hourly_rate::render(value, k).truncate_fade())
         .on_press(move |s: &mut State, tx: &mut Tx| {
             match RateDraft::open(s.storage.as_ref(), item) {
-                Ok(draft) => s.rate = Some(draft),
+                Ok(draft) => s.editors.rate = Some(draft),
                 Err(error) => s.report_storage_error(&error),
             }
             tx.instant();
