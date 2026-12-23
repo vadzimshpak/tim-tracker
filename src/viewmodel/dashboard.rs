@@ -15,6 +15,9 @@ pub struct DashboardViewModel {
     pub chart_width: f32,
     pub hovered_index: Option<usize>,
     pub period_hover: Option<PeriodHover>,
+    pub currency_open: bool,
+    pub currencies: Vec<Currency>,
+    pub selected_currency: Option<Currency>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +29,14 @@ pub enum PeriodHover {
 impl DashboardViewModel {
     pub fn refresh(&mut self, storage: &dyn Storage, now: DateTime<Utc>) {
         self.data = self.load(storage, now).into();
+        self.currency_open = false;
+        self.currencies = match &self.data {
+            LoadState::Ready(stats) => Currency::ALL
+                .into_iter()
+                .filter(|c| stats.iter().any(|p| p.work.currencies().any(|v| v == *c)))
+                .collect(),
+            LoadState::Error(_) => Vec::new(),
+        };
         self.hovered_index = None;
         self.period_hover = None;
     }
@@ -57,16 +68,15 @@ impl DashboardViewModel {
         }
     }
 
-    pub fn currency(&self, stats: &[PeriodStats]) -> Currency {
-        stats
-            .iter()
-            .flat_map(|p| p.work.currencies())
-            .min()
+    pub fn currency(&self) -> Currency {
+        self.selected_currency
+            .filter(|c| self.currencies.contains(c))
+            .or_else(|| self.currencies.first().copied())
             .unwrap_or(Currency::Usd)
     }
 
     pub fn metrics(&self, stats: &[PeriodStats]) -> (Decimal, u64) {
-        let currency = self.currency(stats);
+        let currency = self.currency();
         let selected = self
             .hovered_index
             .and_then(|i| stats.get(i))

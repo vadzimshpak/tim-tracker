@@ -1,5 +1,4 @@
 use super::scale::{STEPS, Scale};
-use crate::model::Currency;
 use crate::state::State;
 use crate::viewmodel::dashboard::{DashboardViewModel, Grouping, PeriodStats};
 use rune::{Color, El, Shape, canvas, el, text};
@@ -47,29 +46,62 @@ fn tasks_color() -> Color {
     Color::srgb(0x73ABFF)
 }
 
-pub(crate) fn metrics((amount, count): (Decimal, u64), currency: Currency, k: &Kit) -> El {
+pub(crate) fn metrics(
+    vm: &DashboardViewModel,
+    stats: &[PeriodStats],
+    k: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
+    let (amount, count) = vm.metrics(stats);
+    let picker = (vm.currencies.len() > 1).then(|| currency_picker(vm, k, overlays));
     row()
         .key("dashboard-metrics")
-        .gap(24.)
+        .gap(16.)
         .child(metric(
             "Earnings",
-            format!("{}{amount:.2}", currency.symbol()),
+            format!("{}{amount:.2}", vm.currency().symbol()),
             earnings_color(),
+            picker,
             k,
         ))
-        .child(metric("Tasks done", count.to_string(), tasks_color(), k))
+        .child(metric(
+            "Tasks done",
+            count.to_string(),
+            tasks_color(),
+            None,
+            k,
+        ))
 }
 
-fn metric(title: &str, value: String, color: Color, k: &Kit) -> El {
+fn currency_picker(vm: &DashboardViewModel, k: &Kit, overlays: &mut Vec<El>) -> El {
+    let codes: Vec<_> = vm.currencies.iter().map(|c| c.code()).collect();
+    rune_kit::Select::new("dashboard-currency", &codes)
+        .label("Earnings currency")
+        .current(Some(vm.currency().code()))
+        .open(vm.currency_open)
+        .on_toggle(|s: &mut State| s.dashboard.currency_open = !s.dashboard.currency_open)
+        .on_close(|s: &mut State| s.dashboard.currency_open = false)
+        .on_choose(|s: &mut State, value, tx| {
+            let vm = &mut s.dashboard;
+            vm.selected_currency = vm.currencies.iter().copied().find(|c| c.code() == value);
+            vm.currency_open = false;
+            tx.instant();
+        })
+        .build(k, overlays)
+}
+
+fn metric(title: &str, value: String, color: Color, picker: Option<El>, k: &Kit) -> El {
     col()
-        .w(98.)
+        .min_w(if picker.is_some() { 136. } else { 98. })
         .gap(4.)
         .child(
             row()
+                .h(24.)
                 .items_center()
                 .gap(6.)
                 .child(el().size(8., 8.).radius(2.).fill(color))
-                .child(text(title).font(k.ty.small).color(k.c.text_muted)),
+                .child(text(title).font(k.ty.small).color(k.c.text_muted))
+                .children(picker),
         )
         .child(text(value).font(TextStyle::new(22., 600.)).color(color))
 }
@@ -87,7 +119,7 @@ fn plot(
         Grouping::Months => "%b",
         Grouping::Years => "%Y",
     };
-    let currency = vm.currency(stats);
+    let currency = vm.currency();
     let money_axis = Scale::new(
         stats
             .iter()

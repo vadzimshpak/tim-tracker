@@ -182,3 +182,48 @@ fn choose_period(rt: &mut Runtime<State>, key: &str) {
     rt.frame(0.2);
     assert!(rt.presented(key).is_none());
 }
+
+#[test]
+fn currency_selection_only_changes_earnings() {
+    use crate::core::storage::Storage;
+    use crate::model::{Currency, ItemId, ParamOverride, WorkspaceParams};
+    use crate::viewmodel::LoadState;
+    use chrono::{Duration, Local, Utc};
+    let mut store = crate::storage::memory::MemoryStorage::default();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    let start = store.settings().day(Utc::now()).unwrap().start - Duration::hours(3);
+    for (i, currency) in [Currency::Usd, Currency::Eur].into_iter().enumerate() {
+        let t = store.create_task(p, "Task").unwrap();
+        let rate =
+            WorkspaceParams::parse_rate(if i == 0 { "20" } else { "32.50" }, currency).unwrap();
+        store
+            .set_params(ItemId::Task(t), ParamOverride::Custom(rate))
+            .unwrap();
+        let at = (start + Duration::hours(i as i64)).with_timezone(&Local);
+        store.start_work_time(Some(t), at).unwrap();
+        store.complete_task(t, at + Duration::hours(1)).unwrap();
+    }
+    let mut rt = Runtime::new(
+        State::with_storage(Box::new(store)),
+        crate::view::mainview::view,
+        (1000., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.1);
+    let totals = |rt: &Runtime<State>| {
+        let vm = &rt.state.dashboard;
+        let LoadState::Ready(stats) = &vm.data else {
+            panic!("expected dashboard data")
+        };
+        vm.metrics(stats)
+    };
+    assert_eq!(totals(&rt), (20.into(), 2));
+    rt.click("dashboard-currency-trigger");
+    rt.frame(0.3);
+    rt.click("option1");
+    rt.frame(0.3);
+    assert_eq!(rt.state.dashboard.currency(), Currency::Eur);
+    assert_eq!(totals(&rt), (rust_decimal::Decimal::new(325, 1), 2));
+}

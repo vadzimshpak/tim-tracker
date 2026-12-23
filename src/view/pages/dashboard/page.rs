@@ -59,7 +59,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .justify_between()
                         .flex_wrap()
                         .gap(8.)
-                        .child(metrics(vm.metrics(stats), vm.currency(stats), k))
+                        .child(metrics(vm, stats, k, overlays))
                         .child(period_picker(dates, vm, k, overlays)),
                 )
                 .child(chart(stats, vm, k)),
