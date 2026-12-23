@@ -13,6 +13,10 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     rt.enable_key_warnings();
     rt.frame(0.);
     rt.frame(0.1);
+    let [x, y, w, h] = rt.presented("range-month").unwrap().0;
+    let [left, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
+    assert!(x + w < left);
+    assert!((y + h / 2. - top - height / 2.).abs() < 1.);
     let initial = rt.presented("daily-bars").unwrap().0[2];
     assert_eq!(rt.state.dashboard.range, Period::Week);
     rt.click("range-month");
@@ -33,6 +37,9 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     rt.frame(0.3);
     rt.frame(1.0);
     rt.frame(1.1);
+    let [_, y, _, h] = rt.presented("range-month").unwrap().0;
+    let [_, top, _, _] = rt.presented("dashboard-dates").unwrap().0;
+    assert!(top >= y + h);
     let narrow = rt.presented("daily-bars").unwrap().0[2];
     assert!(narrow > 80. && narrow < initial);
     let viewport = rt.presented("daily-chart").unwrap().0[2];

@@ -42,15 +42,17 @@ pub fn render(s: &State, k: &Kit) -> El {
                     row()
                         .w_full()
                         .items_center()
+                        .justify_between()
+                        .flex_wrap()
+                        .gap(8.)
+                        .child(period_picker(vm.range, k))
                         .child(
-                            text("Demo data")
-                                .font(k.ty.small)
-                                .color(Color::srgb(0xE6B975))
-                                .grow(1.),
-                        )
-                        .child(text(dates).font(k.ty.body_medium).color(k.c.text_base)),
+                            text(dates)
+                                .key("dashboard-dates")
+                                .font(k.ty.body_medium)
+                                .color(k.c.text_base),
+                        ),
                 )
-                .child(period_picker(vm.range, k))
                 .child(chart(&days, vm, k)),
         )
 }
