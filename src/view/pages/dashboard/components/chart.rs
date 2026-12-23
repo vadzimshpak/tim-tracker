@@ -1,15 +1,15 @@
+use super::scale::{STEPS, Scale};
 use crate::model::Currency;
 use crate::state::State;
 use crate::viewmodel::dashboard::{DashboardViewModel, Grouping, PeriodStats};
 use rune::{Color, El, Shape, canvas, el, text};
 use rune::{Curve, Easing, TextStyle, Tx, col, row};
 use rune_kit::Kit;
-use rust_decimal::{Decimal, prelude::ToPrimitive};
+use rust_decimal::Decimal;
 
 const HEIGHT: f32 = 180.;
-const STEPS: u32 = 4;
 
-const LABEL_WIDTH: f32 = 48.;
+const LABEL_WIDTH: f32 = 54.;
 
 fn label(k: &Kit, value: String, x: f32, y: f32, color: Color) -> El {
     el().absolute(x - LABEL_WIDTH / 2., y - 9.)
@@ -37,7 +37,7 @@ pub(crate) fn chart(stats: &[PeriodStats], vm: &DashboardViewModel, k: &Kit) -> 
         .h(HEIGHT + 48.)
         .clip_soft(0.)
         .on_layout(|s: &mut State, [_, _, w, _]| s.dashboard.chart_width = w)
-        .children((width > 90.).then(|| plot(stats, vm, earnings_color(), tasks_color(), k)))
+        .children((width > 100.).then(|| plot(stats, vm, earnings_color(), tasks_color(), k)))
 }
 
 fn earnings_color() -> Color {
@@ -81,13 +81,29 @@ fn plot(
     tasks: Color,
     k: &Kit,
 ) -> El {
-    const LEFT: f32 = 50.;
-    let (usd_step, task_step, format) = match vm.grouping {
-        Grouping::Days => (50, 2, "%b %-d"),
-        Grouping::Months => (1000, 30, "%b"),
-        Grouping::Years => (10000, 300, "%Y"),
+    const LEFT: f32 = 56.;
+    let format = match vm.grouping {
+        Grouping::Days => "%b %-d",
+        Grouping::Months => "%b",
+        Grouping::Years => "%Y",
     };
     let currency = vm.currency(stats);
+    let money_axis = Scale::new(
+        stats
+            .iter()
+            .map(|p| p.work.amount(currency))
+            .max()
+            .unwrap_or_default(),
+        Decimal::new(1, 2),
+    );
+    let task_axis = Scale::new(
+        stats
+            .iter()
+            .map(|p| Decimal::from(p.tasks))
+            .max()
+            .unwrap_or_default(),
+        Decimal::ONE,
+    );
     let width = vm.chart_width;
     let hovered = vm.hovered_index.filter(|&index| index < stats.len());
     let mut pairs = Vec::with_capacity(stats.len());
@@ -101,20 +117,14 @@ fn plot(
         labels.push(
             label(
                 k,
-                if usd_step >= 1000 && i > 0 {
-                    format!("{}{}k", currency.symbol(), i * usd_step / 1000)
-                } else {
-                    format!("{}{}", currency.symbol(), i * usd_step)
-                },
-                24.,
+                format!("{}{}", currency.symbol(), money_axis.label(i)),
+                27.,
                 y,
                 earnings,
             )
-            .key(format!("usd-{i}")),
+            .key(format!("earnings-{i}")),
         );
-        labels.push(
-            label(k, (i * task_step).to_string(), width - 18., y, tasks).key(format!("tasks-{i}")),
-        );
+        labels.push(label(k, task_axis.label(i), width - 18., y, tasks).key(format!("tasks-{i}")));
     }
     let bar_width = (step * 0.34).min(24.);
     let gap = (step * 0.08).min(4.);
@@ -126,14 +136,13 @@ fn plot(
         } else {
             1.
         };
-        let usd_height =
-            period.work.amount(currency).to_f32().unwrap_or_default() / (STEPS * usd_step) as f32;
-        let task_height = period.tasks as f32 / (STEPS * task_step) as f32;
+        let earnings_height = money_axis.fraction(period.work.amount(currency));
+        let task_height = task_axis.fraction(Decimal::from(period.tasks));
         let pair = bar(
             Shape::with_capacity(2),
             step / 2. - gap / 2. - bar_width,
             bar_width,
-            usd_height,
+            earnings_height,
             earnings,
         );
         let pair = bar(pair, step / 2. + gap / 2., bar_width, task_height, tasks);
