@@ -1,3 +1,4 @@
+mod catalog;
 use crate::core::storage::{StorageError, StorageResult};
 use rusqlite::Connection;
 use std::path::Path;

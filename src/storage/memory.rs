@@ -1,3 +1,4 @@
+use super::title::validated_title;
 use crate::core::calendar::next_day_start;
 use crate::core::storage::{
     Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
@@ -26,14 +27,6 @@ pub struct MemoryStorage {
 fn allocate(last: &mut i64) -> StorageResult<i64> {
     *last = last.checked_add(1).ok_or(StorageError::IdExhausted)?;
     Ok(*last)
-}
-
-fn validated_title(title: &str) -> StorageResult<&str> {
-    let title = title.trim();
-    if title.is_empty() {
-        return Err(StorageError::EmptyTitle);
-    }
-    Ok(title)
 }
 
 impl MemoryStorage {
