@@ -1,7 +1,7 @@
 pub(crate) mod rate;
 use crate::core::storage::Storage;
 use crate::model::workspace::{ItemId, TaskId, WorkspaceParams};
-use crate::storage::memory::MemoryStorage;
+
 use crate::view::components::toast::Notice;
 use crate::view::navigation::Page;
 use crate::viewmodel::projects::{ProjectData, ProjectLevel};
@@ -132,8 +132,8 @@ impl State {
     }
 }
 
-impl Default for State {
-    fn default() -> Self {
+impl State {
+    pub(crate) fn with_storage(storage: Box<dyn Storage>) -> Self {
         Self {
             data_unavailable: false,
             selection: Selection::default(),
@@ -146,7 +146,14 @@ impl Default for State {
             selected_task: None,
             projects: ProjectLevel::default(),
             today: TodayViewModel::default(),
-            storage: Box::new(MemoryStorage::default()),
+            storage,
         }
+    }
+}
+
+#[cfg(test)]
+impl Default for State {
+    fn default() -> Self {
+        Self::with_storage(Box::new(crate::storage::memory::MemoryStorage::default()))
     }
 }

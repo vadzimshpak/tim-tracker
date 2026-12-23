@@ -24,6 +24,7 @@ pub enum StorageError {
     EmptyTitle,
     WorkspaceCannotInherit,
     InvalidRate,
+    #[cfg(test)]
     IdExhausted,
     Database(String),
     InvalidDay,
@@ -59,6 +60,7 @@ impl std::fmt::Display for StorageError {
             Self::EmptyTitle => "Enter a name.",
             Self::WorkspaceCannotInherit => "A workspace needs its own rate.",
             Self::InvalidRate => "Enter a nonnegative rate with up to 2 decimal places.",
+            #[cfg(test)]
             Self::IdExhausted => "No more identifiers are available.",
         })
     }

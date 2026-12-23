@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod contract;
+#[cfg(test)]
 pub mod memory;
-#[allow(dead_code)]
-mod sqlite;
+pub mod sqlite;
 mod title;
