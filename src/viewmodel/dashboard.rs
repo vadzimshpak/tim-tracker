@@ -1,3 +1,4 @@
+pub use crate::core::statistics::series::Grouping;
 use chrono::{Datelike, Duration, NaiveDate};
 
 #[derive(Default)]
@@ -13,14 +14,6 @@ pub struct DashboardViewModel {
 pub enum PeriodHover {
     Dates,
     Menu,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Grouping {
-    #[default]
-    Days,
-    Months,
-    Years,
 }
 
 impl DashboardViewModel {

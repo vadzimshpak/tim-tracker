@@ -1,3 +1,9 @@
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "Dashboard integration follows in the next step")
+)]
+pub mod series;
+
 use crate::model::{Money, WorkTime};
 use chrono::{DateTime, Duration, Utc};
 
