@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 pub struct MemoryStorage {
+    settings: crate::model::Settings,
     fail_entries_once: std::cell::Cell<bool>,
     fail_stop_once: bool,
     last_workspace: i64,
@@ -90,6 +91,10 @@ impl MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
+    fn settings(&self) -> crate::model::Settings {
+        self.settings
+    }
+
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>> {
         Ok(self.workspaces.get(&id).cloned())
     }

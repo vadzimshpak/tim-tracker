@@ -73,6 +73,8 @@ impl std::fmt::Display for StorageError {
     )
 )]
 pub trait Storage {
+    fn settings(&self) -> crate::model::Settings;
+
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>>;
     fn project(&self, id: ProjectId) -> StorageResult<Option<Project>>;
     fn task(&self, id: TaskId) -> StorageResult<Option<Task>>;

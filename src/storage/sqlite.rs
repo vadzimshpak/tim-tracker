@@ -4,6 +4,7 @@ mod migrations;
 mod path;
 mod periods;
 mod query;
+mod settings;
 #[cfg(test)]
 mod tests;
 use crate::core::storage::{StorageError, StorageResult};
@@ -14,7 +15,6 @@ use std::time::Duration;
 pub struct SqliteStorage {
     db: Connection,
     pub(crate) recovered_timer: bool,
-    #[allow(dead_code)]
     settings: crate::model::Settings,
 }
 
@@ -37,11 +37,12 @@ impl SqliteStorage {
         // Only one process may own the timer and recover unfinished work.
         db.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;")?;
         migrations::apply(&mut db)?;
+        let settings = settings::load(&mut db)?;
         let recovered_timer = periods::recover(&mut db)?;
         Ok(Self {
             db,
             recovered_timer,
-            settings: Default::default(),
+            settings,
         })
     }
 }

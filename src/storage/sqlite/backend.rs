@@ -8,6 +8,10 @@ use chrono::{DateTime, Local, NaiveDate};
 use rusqlite::OptionalExtension;
 
 impl Storage for SqliteStorage {
+    fn settings(&self) -> crate::model::Settings {
+        self.settings
+    }
+
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>> {
         Ok(self
             .db

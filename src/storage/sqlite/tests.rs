@@ -35,6 +35,7 @@ impl Drop for TestDirectory {
 fn reopening_preserves_archive_and_work_history() {
     let dir = TestDirectory::new();
     let mut store = dir.open();
+    let settings = store.settings();
     let w = store.create_workspace("Work").unwrap();
     let p = store.create_project(w, "Project").unwrap();
     let t = store.create_task(p, "Task").unwrap();
@@ -43,6 +44,7 @@ fn reopening_preserves_archive_and_work_history() {
     store.complete_task(t, at + Duration::minutes(3)).unwrap();
     drop(store);
     let store = dir.open();
+    assert_eq!(settings, store.settings());
     assert_eq!(
         store.task_path(t).unwrap().unwrap(),
         ["Work", "Project", "Task"]
