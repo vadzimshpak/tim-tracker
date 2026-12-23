@@ -1,7 +1,7 @@
 use crate::core::storage::{StorageError, StorageResult};
 use crate::model::{
-    Currency, ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
-    WorkspaceParams,
+    Currency, ItemId, ParamOverride, Project, ProjectId, Task, TaskId, TaskStatus, Workspace,
+    WorkspaceId, WorkspaceParams,
 };
 use crate::storage::title::validated_title;
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -40,6 +40,21 @@ pub(super) fn project(row: &Row<'_>) -> rusqlite::Result<Project> {
     })
 }
 
+fn task_status(row: &Row<'_>) -> rusqlite::Result<TaskStatus> {
+    let completed: bool = row.get("completed")?;
+    let at: Option<String> = row.get("completed_at")?;
+    let day: Option<String> = row.get("completed_day")?;
+    match (completed, at, day) {
+        (false, None, None) => Ok(TaskStatus::Active),
+        (true, None, None) => Ok(TaskStatus::LegacyCompleted),
+        (true, Some(at), Some(day)) => Ok(TaskStatus::Completed {
+            at: at.parse().map_err(|_| rusqlite::Error::InvalidQuery)?,
+            day: day.parse().map_err(|_| rusqlite::Error::InvalidQuery)?,
+        }),
+        _ => Err(rusqlite::Error::InvalidQuery),
+    }
+}
+
 pub(super) fn task(row: &Row<'_>) -> rusqlite::Result<Task> {
     Ok(Task {
         id: TaskId(row.get("id")?),
@@ -47,7 +62,7 @@ pub(super) fn task(row: &Row<'_>) -> rusqlite::Result<Task> {
         project_id: ProjectId(row.get("project_id")?),
         params: overrides(row)?,
         description: row.get("description")?,
-        completed: row.get("completed")?,
+        status: task_status(row)?,
     })
 }
 

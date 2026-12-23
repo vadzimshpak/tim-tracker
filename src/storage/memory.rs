@@ -3,8 +3,8 @@ use crate::core::storage::{
     Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
 };
 use crate::model::{
-    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, WorkDay, WorkDayError, WorkTime,
-    WorkTimeId, Workspace, WorkspaceId, WorkspaceParams,
+    ItemId, ParamOverride, Project, ProjectId, Task, TaskId, TaskStatus, WorkDay, WorkDayError,
+    WorkTime, WorkTimeId, Workspace, WorkspaceId, WorkspaceParams,
 };
 use chrono::NaiveDate;
 use chrono::{DateTime, Local};
@@ -248,10 +248,21 @@ impl Storage for MemoryStorage {
 
     fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
         let mut task = self.task(id)?.ok_or(StorageError::MissingTask(id))?;
+        if task.is_completed() {
+            return Ok(());
+        }
+        let day = self
+            .settings
+            .day(at.to_utc())
+            .ok_or(StorageError::InvalidDay)?
+            .date;
         if let Some(period) = self.active_work_time()?.filter(|p| p.task_id() == Some(id)) {
             self.finish_work_time(period.id, at)?;
         }
-        task.completed = true;
+        task.status = TaskStatus::Completed {
+            at: at.to_utc(),
+            day,
+        };
         self.tasks.insert(id, task);
         Ok(())
     }
@@ -269,7 +280,7 @@ impl Storage for MemoryStorage {
                 title,
                 project_id,
                 description: String::new(),
-                completed: false,
+                status: TaskStatus::Active,
                 params: Default::default(),
             },
         );

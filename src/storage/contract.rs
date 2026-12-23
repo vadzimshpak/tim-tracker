@@ -69,7 +69,7 @@ fn only_one_active_period_and_failed_completion_preserves_both_records(storage: 
             .complete_task(task, now - Duration::minutes(1))
             .is_err()
     );
-    assert!(!storage.task(task).unwrap().unwrap().completed);
+    assert!(!storage.task(task).unwrap().unwrap().is_completed());
     assert_eq!(storage.active_work_time().unwrap().unwrap().id, id);
 }
 
@@ -88,7 +88,7 @@ fn completing_a_task_keeps_its_history_and_project_link(storage: &mut dyn Storag
         .task_id()
         .and_then(|id| storage.task(id).unwrap())
         .unwrap();
-    assert!(archived.completed);
+    assert!(archived.is_completed());
     assert_eq!(archived.title, "Review");
     assert_eq!(archived.project_id, project);
     assert_eq!(
@@ -103,6 +103,28 @@ fn completing_a_task_keeps_its_history_and_project_link(storage: &mut dyn Storag
     assert_eq!(
         storage.complete_task(TaskId(-1), start),
         Err(StorageError::MissingTask(TaskId(-1)))
+    );
+}
+
+fn task_completion_keeps_the_first_instant_and_working_day(storage: &mut dyn Storage) {
+    let (_, project) = setup(storage);
+    let id = storage.create_task(project, "Review").unwrap();
+    let at =
+        chrono::Utc.with_ymd_and_hms(2026, 1, 1, 1, 30, 0).unwrap() + Duration::nanoseconds(123);
+    storage
+        .change_timezone(chrono_tz::America::New_York, at)
+        .unwrap();
+    storage.complete_task(id, at.with_timezone(&Local)).unwrap();
+    storage.change_timezone(chrono_tz::UTC, at).unwrap();
+    storage
+        .complete_task(id, (at + Duration::days(1)).with_timezone(&Local))
+        .unwrap();
+    assert_eq!(
+        storage.task(id).unwrap().unwrap().status,
+        crate::model::TaskStatus::Completed {
+            at,
+            day: chrono::NaiveDate::from_ymd_opt(2025, 12, 31).unwrap()
+        }
     );
 }
 
@@ -261,6 +283,7 @@ macro_rules! storage_contract {
             workspace_queries_include_all_child_projects_and_only_their_tasks,
             only_one_active_period_and_failed_completion_preserves_both_records,
             completing_a_task_keeps_its_history_and_project_link,
+            task_completion_keeps_the_first_instant_and_working_day,
             periods_filter_by_date_and_scope_including_archived_tasks,
             rollover_keeps_historical_rate_and_resolves_current_path,
             short_unassigned_period_is_discarded_without_creating_projects,

@@ -506,7 +506,7 @@ fn completing_a_different_selection_preserves_the_running_timer() {
             .task(TaskId(2))
             .unwrap()
             .unwrap()
-            .completed
+            .is_completed()
     );
     rt.click("complete-task-1");
     rt.frame(13.);

@@ -115,7 +115,7 @@ pub trait Storage {
 
     fn snapshot(&self, id: TaskId) -> StorageResult<TaskSnapshot> {
         let task = self.task(id)?.ok_or(StorageError::MissingTask(id))?;
-        if task.completed {
+        if task.is_completed() {
             return Err(StorageError::CompletedTask(id));
         }
         let params = self
@@ -182,6 +182,7 @@ pub trait Storage {
         title: &str,
     ) -> StorageResult<ProjectId>;
     /// Close this task's active period and archive it in a single transaction.
+    /// Repeating completion preserves the original timestamp and working day.
     fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 

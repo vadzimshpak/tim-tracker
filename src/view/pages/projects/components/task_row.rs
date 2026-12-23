@@ -6,7 +6,7 @@ use rune::{Cursor, El, Tx, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, glyphs};
 
 pub fn render(task: &Task, parent: WorkspaceParams, s: &State, k: &Kit) -> El {
-    if task.completed {
+    if task.is_completed() {
         return archived_row(task, k);
     }
     let selected = s.selection.task == Some(task.id);

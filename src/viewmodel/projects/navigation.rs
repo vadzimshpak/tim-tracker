@@ -61,7 +61,7 @@ impl ProjectLevel {
                     .project(id)?
                     .ok_or(StorageError::MissingProject(id))?;
                 let mut tasks = storage.tasks_by_project(id)?;
-                tasks.retain(|t| t.completed == matches!(self, Self::Archive(_)));
+                tasks.retain(|t| t.is_completed() == matches!(self, Self::Archive(_)));
                 tasks.sort_unstable_by_key(|t| t.id.0);
                 ProjectData::Tasks {
                     workspace: workspace(project.workspace_id)?,

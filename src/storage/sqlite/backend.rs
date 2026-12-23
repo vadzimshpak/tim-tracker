@@ -106,20 +106,24 @@ impl Storage for SqliteStorage {
 
     fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
         let tx = self.db.transaction()?;
+        let day = self
+            .settings
+            .day(at.to_utc())
+            .ok_or(StorageError::InvalidDay)?
+            .date;
         if let Some(period) = periods::active(&tx)?.filter(|p| p.task_id() == Some(id)) {
-            periods::update(
-                &tx,
-                self.settings,
-                period.id,
-                self.settings
-                    .day(at.to_utc())
-                    .ok_or(StorageError::InvalidDay)?
-                    .date,
-                Some(at),
-            )?;
+            periods::update(&tx, self.settings, period.id, day, Some(at))?;
         }
-        if tx.execute("UPDATE tasks SET completed=1 WHERE id=?", [id.0])? == 0 {
-            return Err(StorageError::MissingTask(id));
+        let changed = tx.execute(
+            "UPDATE tasks SET completed=1, completed_at=?1, completed_day=?2
+             WHERE id=?3 AND completed=0",
+            rusqlite::params![periods::stamp(at.to_utc()), day.to_string(), id.0],
+        )?;
+        if changed == 0 {
+            return match catalog::task_by_id(&tx, id)? {
+                Some(_) => Ok(()),
+                None => Err(StorageError::MissingTask(id)),
+            };
         }
         tx.commit()?;
         Ok(())
@@ -221,5 +225,5 @@ fn failed_archive_rolls_back_even_after_a_midnight_split() {
     assert!(store.complete_task(t, tomorrow).is_err());
     assert_eq!(store.active_work_time().unwrap().unwrap().id, id);
     assert!(store.day(tomorrow.date_naive()).unwrap().is_none());
-    assert!(!store.task(t).unwrap().unwrap().completed);
+    assert!(!store.task(t).unwrap().unwrap().is_completed());
 }

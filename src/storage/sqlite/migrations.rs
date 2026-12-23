@@ -5,6 +5,7 @@ use rusqlite::Connection;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/001_initial.sql"),
     include_str!("migrations/002_timezone.sql"),
+    include_str!("migrations/003_task_completion.sql"),
 ];
 
 pub(super) fn apply(db: &mut Connection) -> StorageResult<()> {
@@ -82,5 +83,34 @@ fn timezone_upgrade_keeps_legacy_days_and_periods() {
     assert_eq!(
         row,
         ("2026-02-01".into(), None, "2026-02-01T10:15:00Z".into())
+    );
+}
+
+#[test]
+fn task_upgrade_preserves_undated_archive_and_active_tasks() {
+    use crate::model::{TaskId, TaskStatus};
+    let mut db = Connection::open_in_memory().unwrap();
+    for sql in &MIGRATIONS[..2] {
+        db.execute_batch(sql).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version=2;
+        INSERT INTO workspaces(title,rate,currency) VALUES ('Work','20','USD');
+        INSERT INTO projects(workspace_id,title) VALUES (1,'Project');
+        INSERT INTO tasks(project_id,title,completed) VALUES (1,'Open',0),(1,'Done',1);",
+    )
+    .unwrap();
+    apply(&mut db).unwrap();
+    let status = |id| {
+        super::catalog::task_by_id(&db, TaskId(id))
+            .unwrap()
+            .unwrap()
+            .status
+    };
+    assert_eq!(status(1), TaskStatus::Active);
+    assert_eq!(status(2), TaskStatus::LegacyCompleted);
+    assert!(
+        db.execute("UPDATE tasks SET completed_day='2026-01-01' WHERE id=2", [])
+            .is_err()
     );
 }

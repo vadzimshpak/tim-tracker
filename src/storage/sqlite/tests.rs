@@ -49,7 +49,14 @@ fn reopening_preserves_archive_and_work_history() {
         store.task_path(t).unwrap().unwrap(),
         ["Work", "Project", "Task"]
     );
-    assert!(store.task(t).unwrap().unwrap().completed);
+    let completed = (at + Duration::minutes(3)).to_utc();
+    assert_eq!(
+        store.task(t).unwrap().unwrap().status,
+        crate::model::TaskStatus::Completed {
+            at: completed,
+            day: settings.day(completed).unwrap().date,
+        }
+    );
     let day = store.day(at.date_naive()).unwrap().unwrap();
     assert_eq!(day.work_times()[0].id, id);
     assert_eq!(day.work_times()[0].duration(), Duration::minutes(3));
