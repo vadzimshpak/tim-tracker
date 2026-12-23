@@ -13,6 +13,12 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     rt.enable_key_warnings();
     rt.frame(0.);
     rt.frame(0.1);
+    let [tx, ty, tw, th] = rt.presented("dashboard-title").unwrap().0;
+    let [gx, gy, gw, gh] = rt.presented("grouping-picker").unwrap().0;
+    let [cx, cy, cw, _] = rt.presented("dashboard-card").unwrap().0;
+    assert!(tx + tw < gx && gy + gh < cy);
+    assert!((ty + th / 2. - gy - gh / 2.).abs() < 1.);
+    assert!((gx + gw - cx - cw).abs() < 1.);
     let [x, y, w, h] = rt.presented("range-month").unwrap().0;
     let [left, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
     assert!(x + w < left);

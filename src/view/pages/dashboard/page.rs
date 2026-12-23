@@ -28,13 +28,24 @@ pub fn render(s: &State, k: &Kit) -> El {
         .padding(24.)
         .gap(18.)
         .child(
-            text("Dashboard")
-                .font(TextStyle::new(22., 600.))
-                .color(k.c.text_base),
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .flex_wrap()
+                .gap(8.)
+                .child(
+                    text("Dashboard")
+                        .key("dashboard-title")
+                        .font(TextStyle::new(22., 600.))
+                        .color(k.c.text_base),
+                )
+                .child(grouping_picker(vm.grouping, k).key("grouping-picker")),
         )
         .child(
             col()
                 .w_full()
+                .key("dashboard-card")
                 .tweak_standard_round()
                 .padding(18.)
                 .gap(18.)
@@ -45,7 +56,6 @@ pub fn render(s: &State, k: &Kit) -> El {
                         .justify_between()
                         .flex_wrap()
                         .gap(8.)
-                        .child(grouping_picker(vm.grouping, k).key("grouping-picker"))
                         .children(
                             (vm.grouping == Grouping::Days)
                                 .then(|| period_picker(vm.range, k).key("period-picker")),
