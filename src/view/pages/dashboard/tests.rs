@@ -54,18 +54,35 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
     rt.click("range-30");
     rt.frame(0.2);
     rt.frame(1.);
-    assert!(rt.presented("date-28").is_none());
-    for i in [28, 29] {
-        let [x, y, w, h] = rt.presented(&format!("bars-{i}")).unwrap().0;
-        rt.pointer_move(x + w * 0.25, y + h - 5.);
-        rt.frame(1.1);
-        assert_eq!(rt.state.dashboard.hovered_day, Some(i));
-        assert!(rt.presented(&format!("date-{i}")).is_some());
+    let days = Period::ThirtyDays.demo(chrono::Utc::now().date_naive());
+    let totals = rt.state.dashboard.metrics(&days);
+    let alpha = |rt: &Runtime<State>, key| rt.presented(key).unwrap().1;
+    assert_eq!(alpha(&rt, "date-28"), 0.);
+    let [x, y, w, h] = rt.presented("bars-28").unwrap().0;
+    rt.pointer_move(x + w * 0.25, y + h - 5.);
+    rt.frame(0.016);
+    rt.frame(0.04);
+    assert_eq!(rt.state.dashboard.metrics(&days), (190, 5));
+    assert!((0.01..0.99).contains(&alpha(&rt, "date-28")));
+    let mut dimmed = alpha(&rt, "bars-27");
+    assert!((0.13..0.99).contains(&dimmed));
+    for (offset, index) in [(0.96, 28), (1.04, 29), (0.96, 28), (1.2, 29)] {
+        rt.pointer_move(x + w * offset, y + h - 5.);
+        rt.frame(0.016);
+        assert_eq!(rt.state.dashboard.hovered_day, Some(index));
+        let current = alpha(&rt, "bars-27");
+        assert!(current <= dimmed + 0.001);
+        dimmed = current;
     }
+    assert_eq!(rt.state.dashboard.metrics(&days), (75, 4));
+    rt.frame(0.3);
+    assert_eq!(alpha(&rt, "date-29"), 1.);
+    assert_eq!(alpha(&rt, "date-28"), 0.);
     rt.pointer_move(0., 0.);
-    rt.frame(2.);
+    rt.frame(0.016);
     assert_eq!(rt.state.dashboard.hovered_day, None);
-    assert!(rt.presented("date-28").is_none());
-    assert!(rt.presented("date-29").is_some());
+    assert_eq!(rt.state.dashboard.metrics(&days), totals);
+    rt.frame(0.3);
+    assert_eq!(alpha(&rt, "bars-27"), 1.);
     assert!(rt.key_warnings().unwrap().is_empty());
 }

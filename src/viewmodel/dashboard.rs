@@ -7,6 +7,15 @@ pub struct DashboardViewModel {
     pub hovered_day: Option<usize>,
 }
 
+impl DashboardViewModel {
+    pub fn metrics(&self, days: &[DailyStats]) -> (u32, u32) {
+        match self.hovered_day.and_then(|index| days.get(index)) {
+            Some(day) => (day.usd, day.tasks),
+            None => DailyStats::totals(days),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Period {
     #[default]

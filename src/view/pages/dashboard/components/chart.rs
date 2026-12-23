@@ -1,7 +1,7 @@
 use crate::state::State;
 use crate::viewmodel::dashboard::{DailyStats, DashboardViewModel};
 use rune::{Color, El, Shape, canvas, el, text};
-use rune::{TextStyle, Tx, col, row};
+use rune::{Curve, Easing, TextStyle, Tx, col, row};
 use rune_kit::Kit;
 
 const HEIGHT: f32 = 180.;
@@ -33,7 +33,7 @@ pub(crate) fn chart(days: &[DailyStats], vm: &DashboardViewModel, k: &Kit) -> El
     let width = vm.chart_width;
     let earnings = Color::srgb(0x43D69C);
     let tasks = Color::srgb(0x73ABFF);
-    let (usd, count) = DailyStats::totals(days);
+    let (usd, count) = vm.metrics(days);
     col()
         .w_full()
         .gap(20.)
@@ -56,6 +56,7 @@ pub(crate) fn chart(days: &[DailyStats], vm: &DashboardViewModel, k: &Kit) -> El
 
 fn metric(title: &str, value: String, color: Color, k: &Kit) -> El {
     col()
+        .w(84.)
         .gap(4.)
         .child(
             row()
@@ -77,10 +78,10 @@ fn plot(
     const LEFT: f32 = 44.;
     let width = vm.chart_width;
     let hovered = vm.hovered_day.filter(|&index| index < days.len());
-    let mut targets = Vec::new();
+    let mut pairs = Vec::with_capacity(days.len());
     let right = width - 26.;
     let step = (right - LEFT) / days.len() as f32;
-    let mut shape = Shape::with_capacity(days.len() * 2 + 5);
+    let mut shape = Shape::with_capacity(STEPS as usize + 1);
     let mut labels = Vec::new();
     for i in 0..=STEPS {
         let y = HEIGHT * (1. - i as f32 / STEPS as f32);
@@ -103,43 +104,43 @@ fn plot(
         };
         let usd_height = day.usd as f32 / (STEPS * USD_STEP) as f32;
         let task_height = day.tasks as f32 / (STEPS * TASK_STEP) as f32;
-        let height = HEIGHT * usd_height.max(task_height);
-        if height > 0. {
-            targets.push(hover_target(i, x, 2. * bar_width + gap, height));
-        }
-        shape = bar(
-            shape,
-            x - gap / 2. - bar_width,
+        let pair = bar(
+            Shape::with_capacity(2),
+            step / 2. - gap / 2. - bar_width,
             bar_width,
             usd_height,
-            earnings.alpha(opacity),
+            earnings,
         );
-        shape = bar(
-            shape,
-            x + gap / 2.,
-            bar_width,
-            task_height,
-            tasks.alpha(opacity),
+        let pair = bar(pair, step / 2. + gap / 2., bar_width, task_height, tasks);
+        pairs.push(
+            canvas(pair)
+                .key(format!("bars-{i}"))
+                .absolute(LEFT + i as f32 * step, 0.)
+                .size(step, HEIGHT)
+                .opacity(opacity)
+                .opacity_motion(Curve::tween(0.16, Easing::EASE_OUT)),
         );
-        if hovered.map_or_else(
+
+        let show_date = hovered.map_or_else(
             || (days.len() - 1 - i).is_multiple_of(stride),
             |index| index == i,
-        ) {
-            labels.push(
-                label(
-                    k,
-                    day.date.format("%b %-d").to_string(),
-                    x,
-                    HEIGHT + 20.,
-                    if hovered.is_some() {
-                        k.c.text_base
-                    } else {
-                        k.c.text_muted
-                    },
-                )
-                .key(format!("date-{i}")),
-            );
-        }
+        );
+        labels.push(
+            label(
+                k,
+                day.date.format("%b %-d").to_string(),
+                x,
+                HEIGHT + 20.,
+                if hovered == Some(i) {
+                    k.c.text_base
+                } else {
+                    k.c.text_muted
+                },
+            )
+            .key(format!("date-{i}"))
+            .opacity(if show_date { 1. } else { 0. })
+            .opacity_motion(Curve::tween(0.12, Easing::EASE_OUT)),
+        );
     }
     el().key("daily-plot")
         .absolute(0., 10.)
@@ -151,20 +152,25 @@ fn plot(
                 .size(width, HEIGHT + 1.),
         )
         .children(labels)
-        .children(targets)
+        .children(pairs)
+        .child(hover_area(LEFT, right - LEFT, days.len()))
 }
 
-fn hover_target(index: usize, x: f32, width: f32, height: f32) -> El {
-    el().key(format!("bars-{index}"))
-        .absolute(x - width / 2., HEIGHT - height)
-        .size(width, height)
+fn hover_area(left: f32, width: f32, count: usize) -> El {
+    el().key("daily-hover")
+        .absolute(left, 0.)
+        .size(width, HEIGHT)
         .hit()
-        .on_hover_change(move |s: &mut State, inside, tx: &mut Tx| {
-            if inside {
+        .on_pointer_move_local(move |s: &mut State, event, tx: &mut Tx| {
+            let index = ((event.x / width * count as f32) as usize).min(count - 1);
+            if s.dashboard.hovered_day != Some(index) {
                 s.dashboard.hovered_day = Some(index);
-            } else if s.dashboard.hovered_day == Some(index) {
-                s.dashboard.hovered_day = None;
+                tx.animated();
             }
-            tx.instant();
+        })
+        .on_hover_change(|s: &mut State, inside, tx: &mut Tx| {
+            if !inside && s.dashboard.hovered_day.take().is_some() {
+                tx.animated();
+            }
         })
 }
