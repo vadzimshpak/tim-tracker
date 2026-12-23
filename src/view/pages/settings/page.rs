@@ -4,26 +4,6 @@ use rune::{El, TextStyle, col, text};
 use rune_kit::{Combobox, ComboboxOption, Kit};
 
 pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
-    let settings = s.settings();
-    let now = chrono::Utc::now();
-    let running = s.today.is_timer_running();
-    let status = match settings
-        .previous_day
-        .filter(|day| now < day.end && day.zone != settings.timezone)
-    {
-        Some(day) => format!(
-            "Using {} until {}. Then {}.",
-            day.zone,
-            day.end.with_timezone(&day.zone).format("%b %d, %H:%M"),
-            settings.timezone
-        ),
-        None => format!("Current time zone: {}", settings.timezone),
-    };
-    let hint = if running {
-        "Stop the timer to change the time zone."
-    } else {
-        "If you tracked time today, changes start at midnight in the current zone. Past entries keep their original dates."
-    };
     col()
         .w_full()
         .h_full()
@@ -42,21 +22,13 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                 .gap(12.)
                 .child(
                     text("Time zone")
+                        .key("timezone-label")
                         .font(k.ty.body_medium)
                         .color(k.c.text_base),
                 )
-                .child(
-                    text(status)
-                        .key("timezone-status")
-                        .font(k.ty.body)
-                        .color(k.c.text_muted)
-                        .w_full()
-                        .min_w(0.)
-                        .wrap(),
-                )
                 .child(picker(s, k, overlays))
                 .child(
-                    text(hint)
+                    text(hint(s))
                         .key("timezone-hint")
                         .font(k.ty.small)
                         .color(k.c.text_muted)
@@ -66,6 +38,24 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .wrap(),
                 ),
         )
+}
+
+fn hint(s: &State) -> String {
+    let settings = s.settings();
+    let now = chrono::Utc::now();
+    match settings
+        .previous_day
+        .filter(|day| now < day.end && day.zone != settings.timezone)
+    {
+        Some(day) => format!(
+            "Using {} until {}. Then {}.",
+            day.zone,
+            day.end.with_timezone(&day.zone).format("%b %d, %H:%M"),
+            settings.timezone
+        ),
+        None if s.today.is_timer_running() => "Stop the timer to change the time zone.".into(),
+        None => "If you tracked time today, changes start at midnight in the current zone. Past entries keep their original dates.".into(),
+    }
 }
 
 fn picker(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {

@@ -37,7 +37,7 @@ fn search_selects_a_working_zone_and_locks_while_tracking() {
 }
 
 #[test]
-fn timezone_text_wraps_when_the_window_narrows() {
+fn timezone_hint_wraps_when_the_window_narrows() {
     let mut state = State::on_page(Page::Settings);
     state.change_timezone(chrono_tz::America::Argentina::Buenos_Aires);
     let mut rt = Runtime::new(
@@ -48,17 +48,16 @@ fn timezone_text_wraps_when_the_window_narrows() {
     );
     rt.frame(0.);
     rt.frame(0.1);
-    let labels = ["timezone-status", "timezone-hint"];
-    let wide = labels.map(|key| rt.presented(key).unwrap().0);
+    assert!(rt.presented("timezone-status").is_none());
+    let wide = rt.presented("timezone-hint").unwrap().0;
     rt.set_viewport((560., 650.), 1.);
     rt.frame(0.2);
     rt.frame(0.3);
-    for (key, original) in labels.into_iter().zip(wide) {
-        let [x, _, width, height] = rt.presented(key).unwrap().0;
-        assert!(
-            width < original[2] && x + width <= 560.,
-            "{key} exceeds available width"
-        );
-        assert!(height > original[3], "{key} did not wrap");
-    }
+    let [x, y, width, height] = rt.presented("timezone-hint").unwrap().0;
+    let [_, top, _, picker_height] = rt.presented("timezone-value-trigger").unwrap().0;
+    let [_, label_top, _, label_height] = rt.presented("timezone-label").unwrap().0;
+    assert!(label_top + label_height <= top);
+    assert!(y >= top + picker_height);
+    assert!(width < wide[2] && x + width <= 560.);
+    assert!(height > wide[3]);
 }
