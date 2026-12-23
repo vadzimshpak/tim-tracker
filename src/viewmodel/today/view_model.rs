@@ -108,9 +108,10 @@ impl TodayViewModel {
             None
         };
         let now = clock.wall;
+        let id = storage.next_work_time_id().map_err(TimerError::Storage)?;
         storage
             .day_mut(now.date_naive())
-            .add_work_time(WorkTime::start_at(snapshot, now.to_utc()))
+            .add_work_time(WorkTime::start_at(id, snapshot, now.to_utc()))
             .map_err(TimerError::Day)?;
         self.timer = Some(Timer {
             started: clock,
@@ -157,8 +158,12 @@ impl TodayViewModel {
                 .day(date)
                 .cloned()
                 .unwrap_or_else(|| WorkDay::new(date));
-            day.add_work_time(WorkTime::start_at(task, boundary.to_utc()))
-                .map_err(TimerError::Day)?;
+            day.add_work_time(WorkTime::start_at(
+                storage.next_work_time_id().map_err(TimerError::Storage)?,
+                task,
+                boundary.to_utc(),
+            ))
+            .map_err(TimerError::Day)?;
         }
         finished.push(day);
         for day in finished {
@@ -489,8 +494,9 @@ mod tests {
         let mut vm = TodayViewModel::default();
         let mut storage = MemoryStorage::new();
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
+        let id = storage.next_work_time_id().unwrap();
         let day = storage.day_mut(later.date_naive());
-        day.add_work_time(WorkTime::start_at(None, later.to_utc()))
+        day.add_work_time(WorkTime::start_at(id, None, later.to_utc()))
             .unwrap();
         day.end_active(later.to_utc() + Duration::minutes(1))
             .unwrap();
@@ -564,6 +570,8 @@ mod tests {
             );
         }
         assert_eq!(first.ended_at(), Some(midnight.to_utc()));
+        assert_ne!(first.id, middle.id);
+        assert_ne!(middle.id, current[0].id);
         assert_eq!(middle.started_at(), midnight.to_utc());
         assert_eq!(middle.ended_at(), Some(next.to_utc()));
         assert_eq!(current.len(), 1);

@@ -45,9 +45,17 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
         .to_utc();
     for i in 0..12 {
         let at = start + chrono::Duration::seconds(i);
-        day.add_work_time(crate::model::worktime::WorkTime::start_at(None, at))
+        let id = state.storage.next_work_time_id().unwrap();
+        state
+            .storage
+            .today_mut()
+            .add_work_time(crate::model::worktime::WorkTime::start_at(id, None, at))
             .unwrap();
-        day.end_active(at + chrono::Duration::seconds(1)).unwrap();
+        state
+            .storage
+            .today_mut()
+            .end_active(at + chrono::Duration::seconds(1))
+            .unwrap();
     }
     let mut rt = Runtime::new(
         state,
@@ -61,12 +69,12 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     let total = rt.presented("total-today").unwrap().0;
     assert!(total[1] + total[3] < top);
     assert!(
-        rt.presented("period-11")
+        rt.presented("period-12")
             .is_none_or(|(rect, _)| rect[1] >= top + height)
     );
     rt.click("timeline-play");
     rt.frame(0.1);
-    let [_, y, _, h] = rt.presented("period-12").unwrap().0;
+    let [_, y, _, h] = rt.presented("period-13").unwrap().0;
     assert_eq!(rt.presented("total-today").unwrap().0, total);
     assert!(y >= top && y + h <= top + height + 0.1);
 }
@@ -95,7 +103,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     rt.frame(0.1);
     assert!(rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_some());
-    assert!(rt.presented("period-0").is_some());
+    assert!(rt.presented("period-1").is_some());
     let active = &rt.state.storage.today().unwrap().work_times()[0];
     assert!(active.is_running());
     assert_eq!(active.task_id(), None);
@@ -218,6 +226,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
             let start = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
             let duration = Duration::seconds(*seconds);
             TimelineEntries::render(&[TimelineEntry {
+                id: crate::model::worktime::WorkTimeId(1),
                 parents: Some([
                     "Workspace with a very long name",
                     "Project with a very long name",
@@ -237,20 +246,20 @@ fn long_period_labels_leave_room_for_centered_timers() {
     rt.frame(0.);
     let [_, top, _, height] = rt.presented("total-today").unwrap().0;
     assert!(height > 0.);
-    assert!(top + height <= rt.presented("period-0").unwrap().0[1]);
+    assert!(top + height <= rt.presented("period-1").unwrap().0[1]);
     let [x, _, width, _] = rt.presented("total-today-USD").unwrap().0;
     assert!(width > 0. && x + width <= 440.);
     let total_time = rt.presented("total-today-duration").unwrap().0;
     assert!(total_time[2] > 0. && total_time[0] + total_time[2] < x);
-    let range = rt.presented("period-range-0").unwrap().0;
-    for key in ["period-path-0", "period-title-0"] {
+    let range = rt.presented("period-range-1").unwrap().0;
+    for key in ["period-path-1", "period-title-1"] {
         let [left, _, width, _] = rt.presented(key).unwrap().0;
         assert!(
             width > 0. && left + width < range[0],
             "{key} overlaps the time range"
         );
     }
-    let duration = rt.presented("period-duration-0").unwrap().0;
+    let duration = rt.presented("period-duration-1").unwrap().0;
     assert!(range[1] + range[3] <= duration[1]);
     let center = |rect: [f32; 4]| rect[0] + rect[2] / 2.;
     assert!((center(range) - center(duration)).abs() < 1.);
@@ -260,6 +269,6 @@ fn long_period_labels_leave_room_for_centered_timers() {
     });
     rt.frame(1.);
     assert_eq!(rt.presented("total-today-duration").unwrap().0, total_time);
-    assert_eq!(rt.presented("period-range-0").unwrap().0, range);
-    assert_eq!(rt.presented("period-duration-0").unwrap().0, duration);
+    assert_eq!(rt.presented("period-range-1").unwrap().0, range);
+    assert_eq!(rt.presented("period-duration-1").unwrap().0, duration);
 }

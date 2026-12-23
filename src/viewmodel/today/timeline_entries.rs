@@ -1,11 +1,13 @@
 use crate::core::storage::Storage;
 use crate::model::money::{Currency, Money};
+use crate::model::worktime::WorkTimeId;
 use chrono::{DateTime, Duration, Local, NaiveTime};
 
 #[derive(Default)]
 pub struct TimelineEntriesViewModel;
 
 pub struct TimelineEntry<'a> {
+    pub id: WorkTimeId,
     pub parents: Option<[&'a str; 2]>,
     pub title: &'a str,
     pub start: NaiveTime,
@@ -54,6 +56,7 @@ impl TimelineEntriesViewModel {
                     None => (None, "No task"),
                 };
                 TimelineEntry {
+                    id: period.id,
                     parents,
                     title,
                     start: period.started_at().with_timezone(&Local).time(),

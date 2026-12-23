@@ -16,8 +16,12 @@ pub struct TaskSnapshot {
     pub hourly_rate: Money,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorkTimeId(pub i64);
+
 #[derive(Clone)]
 pub struct WorkTime {
+    pub id: WorkTimeId,
     task: Option<TaskSnapshot>,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
@@ -28,12 +32,13 @@ pub struct WorkTime {
     reason = "The timer supplies its own timestamps instead of using the clock helpers"
 )]
 impl WorkTime {
-    pub fn start(task: Option<TaskSnapshot>) -> Self {
-        Self::start_at(task, Utc::now())
+    pub fn start(id: WorkTimeId, task: Option<TaskSnapshot>) -> Self {
+        Self::start_at(id, task, Utc::now())
     }
 
-    pub fn start_at(task: Option<TaskSnapshot>, started_at: DateTime<Utc>) -> Self {
+    pub fn start_at(id: WorkTimeId, task: Option<TaskSnapshot>, started_at: DateTime<Utc>) -> Self {
         Self {
+            id,
             task,
             started_at,
             ended_at: None,
@@ -196,7 +201,7 @@ mod tests {
     use chrono::TimeZone;
 
     fn finished(start: DateTime<Utc>, end: DateTime<Utc>) -> WorkTime {
-        let mut period = WorkTime::start_at(None, start);
+        let mut period = WorkTime::start_at(WorkTimeId(1), None, start);
         period.end_at(end).unwrap();
         period
     }
@@ -206,7 +211,8 @@ mod tests {
         let start = start_time();
         let mut day = WorkDay::new(start.with_timezone(&Local).date_naive());
         for millis in [0, 999, 1000] {
-            day.add_work_time(WorkTime::start_at(None, start)).unwrap();
+            day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, start))
+                .unwrap();
             day.end_active(start + Duration::milliseconds(millis))
                 .unwrap();
             assert_eq!(day.work_times().len(), usize::from(millis == 1000));
@@ -219,9 +225,10 @@ mod tests {
         let start = start_time();
         let at = |sec| start + Duration::seconds(sec);
         let mut day = WorkDay::new(start.with_timezone(&Local).date_naive());
-        day.add_work_time(WorkTime::start_at(None, at(30))).unwrap();
+        day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, at(30)))
+            .unwrap();
         assert_eq!(
-            day.add_work_time(WorkTime::start_at(None, at(40))),
+            day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, at(40))),
             Err(WorkDayError::AlreadyRunning)
         );
         day.add_work_time(finished(at(10), at(20))).unwrap();
@@ -240,7 +247,7 @@ mod tests {
         );
         day.end_active(at(40)).unwrap();
         assert_eq!(
-            day.add_work_time(WorkTime::start_at(None, at(0))),
+            day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, at(0))),
             Err(WorkDayError::OverlappingPeriod)
         );
     }
@@ -253,14 +260,15 @@ mod tests {
         let start = midnight - Duration::minutes(1);
         let late = midnight + Duration::seconds(1);
         assert_eq!(
-            day.add_work_time(WorkTime::start_at(None, midnight)),
+            day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, midnight)),
             Err(WorkDayError::WrongDate)
         );
         assert_eq!(
             day.add_work_time(finished(start, late)),
             Err(WorkDayError::OutsideDay)
         );
-        day.add_work_time(WorkTime::start_at(None, start)).unwrap();
+        day.add_work_time(WorkTime::start_at(WorkTimeId(1), None, start))
+            .unwrap();
         assert_eq!(day.end_active(late), Err(WorkDayError::OutsideDay));
         assert!(day.work_times()[0].is_running());
         day.end_active(midnight).unwrap();
@@ -274,7 +282,7 @@ mod tests {
     #[test]
     fn running_period_tracks_elapsed_time() {
         let start = start_time();
-        let period = WorkTime::start_at(None, start);
+        let period = WorkTime::start_at(WorkTimeId(1), None, start);
         assert!(period.is_running());
         assert_eq!(period.started_at(), start);
         assert_eq!(
@@ -286,7 +294,7 @@ mod tests {
     #[test]
     fn invalid_end_leaves_period_running() {
         let start = start_time();
-        let mut period = WorkTime::start_at(None, start);
+        let mut period = WorkTime::start_at(WorkTimeId(1), None, start);
         let earlier = start - Duration::seconds(1);
         assert_eq!(period.end_at(earlier), Err(WorkTimeError::EndBeforeStart));
         assert!(period.is_running());
@@ -298,7 +306,7 @@ mod tests {
     #[test]
     fn repeated_end_preserves_original_timestamp() {
         let start = start_time();
-        let mut period = WorkTime::start_at(None, start);
+        let mut period = WorkTime::start_at(WorkTimeId(1), None, start);
         let end = start + Duration::minutes(5);
         period.end_at(end).unwrap();
         assert_eq!(
@@ -310,7 +318,7 @@ mod tests {
 
     #[test]
     fn finished_period_keeps_duration_across_midnight() {
-        let mut period = WorkTime::start_at(None, start_time());
+        let mut period = WorkTime::start_at(WorkTimeId(1), None, start_time());
         period
             .end_at(Utc.with_ymd_and_hms(2027, 1, 1, 0, 10, 0).unwrap())
             .unwrap();

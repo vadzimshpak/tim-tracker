@@ -2,7 +2,7 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::WorkDay;
+use crate::model::worktime::{WorkDay, WorkTimeId};
 use chrono::{Local, NaiveDate};
 
 pub type StorageResult<T> = Result<T, StorageError>;
@@ -97,6 +97,8 @@ pub trait Storage {
     ) -> StorageResult<ProjectId>;
     fn complete_task(&mut self, id: TaskId) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
+
+    fn next_work_time_id(&mut self) -> StorageResult<WorkTimeId>;
 
     fn day(&self, date: NaiveDate) -> Option<&WorkDay>;
     fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay;

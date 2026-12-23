@@ -3,7 +3,7 @@ use crate::model::workspace::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, Workspace, WorkspaceId,
     WorkspaceParams,
 };
-use crate::model::worktime::WorkDay;
+use crate::model::worktime::{WorkDay, WorkTimeId};
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, HashMap};
 
@@ -12,6 +12,7 @@ pub struct MemoryStorage {
     last_workspace: i64,
     last_project: i64,
     last_task: i64,
+    last_period: i64,
     workspaces: HashMap<WorkspaceId, Workspace>,
     projects: HashMap<ProjectId, Project>,
     tasks: HashMap<TaskId, Task>,
@@ -201,6 +202,10 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
+    fn next_work_time_id(&mut self) -> StorageResult<WorkTimeId> {
+        allocate(&mut self.last_period).map(WorkTimeId)
+    }
+
     fn day(&self, date: NaiveDate) -> Option<&WorkDay> {
         self.days.get(&date)
     }
@@ -229,11 +234,19 @@ mod tests {
             .unwrap()
             .to_utc();
         let boundary = start + chrono::Duration::minutes(1);
-        day.add_work_time(WorkTime::start_at(Some(snapshot(first)), start))
-            .unwrap();
+        day.add_work_time(WorkTime::start_at(
+            WorkTimeId(1),
+            Some(snapshot(first)),
+            start,
+        ))
+        .unwrap();
         day.end_active(boundary).unwrap();
-        day.add_work_time(WorkTime::start_at(Some(snapshot(second)), boundary))
-            .unwrap();
+        day.add_work_time(WorkTime::start_at(
+            WorkTimeId(2),
+            Some(snapshot(second)),
+            boundary,
+        ))
+        .unwrap();
     }
 
     fn snapshot(id: TaskId) -> TaskSnapshot {
@@ -300,7 +313,7 @@ mod tests {
         storage.create_task(PROJECT, "Review").unwrap();
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(snapshot(FIRST))))
+            .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
             .unwrap();
         storage.complete_task(FIRST).unwrap();
         let period = &storage.today().unwrap().work_times()[0];
@@ -463,7 +476,7 @@ mod tests {
         let mut storage = MemoryStorage::new();
         storage
             .today_mut()
-            .add_work_time(WorkTime::start(Some(snapshot(FIRST))))
+            .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
             .unwrap();
         assert!(
             TimelineEntriesViewModel
@@ -520,7 +533,11 @@ mod tests {
             .to_utc();
         storage
             .day_mut(yesterday)
-            .add_work_time(WorkTime::start_at(Some(snapshot(SECOND)), yesterday_noon))
+            .add_work_time(WorkTime::start_at(
+                WorkTimeId(3),
+                Some(snapshot(SECOND)),
+                yesterday_noon,
+            ))
             .unwrap();
         assert!(storage.today().is_none());
 

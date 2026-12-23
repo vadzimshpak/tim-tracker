@@ -39,12 +39,7 @@ impl TimelineEntries {
             .min_h(0.)
             .gap(8.)
             .scroll(ScrollSpec::default())
-            .children(
-                entries
-                    .iter()
-                    .enumerate()
-                    .map(|(index, entry)| Self::render_row(index, entry)),
-            )
+            .children(entries.iter().map(Self::render_row))
     }
 
     fn divider(accent: Color) -> El {
@@ -91,23 +86,23 @@ impl TimelineEntries {
             )
     }
 
-    fn render_row(index: usize, entry: &TimelineEntry<'_>) -> El {
+    fn render_row(entry: &TimelineEntry<'_>) -> El {
         let accent = period_color(entry.running);
         let opacity = if entry.running { 0.26 } else { 0.18 };
-        el().key(format!("period-{index}"))
+        el().key(format!("period-{}", entry.id.0))
             .w_full()
             .padding(2.0)
             .fill(accent.alpha(opacity))
             .radius(8.0)
             .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
-            .child(Self::render_content(index, entry, accent))
+            .child(Self::render_content(entry, accent))
     }
 
     fn path_line(value: String) -> El {
         text(value.clone()).help(value).w_full().truncate_fade()
     }
 
-    fn render_path(index: usize, entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_path(entry: &TimelineEntry<'_>, color: Color) -> El {
         col()
             .grow(1.0)
             .min_w(0.0)
@@ -115,13 +110,13 @@ impl TimelineEntries {
             .gap(4.0)
             .children(entry.parents.map(|[workspace, project]| {
                 Self::path_line(format!("{workspace} › {project}"))
-                    .key(format!("period-path-{index}"))
+                    .key(format!("period-path-{}", entry.id.0))
                     .font(TextStyle::new(12., 400.))
                     .color(color.alpha(0.76))
             }))
             .child(
                 Self::path_line(entry.title.to_owned())
-                    .key(format!("period-title-{index}"))
+                    .key(format!("period-title-{}", entry.id.0))
                     .font(TextStyle::new(14., 500.))
                     .color(color),
             )
@@ -149,7 +144,7 @@ impl TimelineEntries {
             )
     }
 
-    fn render_content(index: usize, entry: &TimelineEntry<'_>, accent: Color) -> El {
+    fn render_content(entry: &TimelineEntry<'_>, accent: Color) -> El {
         let color = Color::srgb(0xE8EAED);
         row()
             .w_full()
@@ -159,13 +154,13 @@ impl TimelineEntries {
             .py(9.0)
             .items_center()
             .gap(16.0)
-            .child(Self::render_path(index, entry, color))
-            .child(Self::render_time(index, entry, color))
+            .child(Self::render_path(entry, color))
+            .child(Self::render_time(entry, color))
             .child(Self::divider(accent))
             .child(Self::render_amounts(entry, color))
     }
 
-    fn render_time(index: usize, entry: &TimelineEntry<'_>, color: Color) -> El {
+    fn render_time(entry: &TimelineEntry<'_>, color: Color) -> El {
         let range = format!(
             "{} \u{2013} {}",
             entry.start.format("%H:%M:%S"),
@@ -177,12 +172,12 @@ impl TimelineEntries {
             .gap(4.)
             .child(
                 TimeDisplay::render(range, color.alpha(0.76))
-                    .key(format!("period-range-{index}"))
+                    .key(format!("period-range-{}", entry.id.0))
                     .font(TextStyle::new(12., 400.)),
             )
             .child(
                 TimeDisplay::duration(entry.duration, color)
-                    .key(format!("period-duration-{index}"))
+                    .key(format!("period-duration-{}", entry.id.0))
                     .font(TextStyle::new(14., 600.)),
             )
     }
