@@ -1,5 +1,5 @@
 use crate::state::State;
-use crate::viewmodel::dashboard::Period;
+use crate::viewmodel::dashboard::{Grouping, Period};
 use rune::{Env, Runtime};
 
 #[test]
@@ -17,7 +17,7 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     let [left, top, _, height] = rt.presented("dashboard-dates").unwrap().0;
     assert!(x + w < left);
     assert!((y + h / 2. - top - height / 2.).abs() < 1.);
-    let initial = rt.presented("daily-bars").unwrap().0[2];
+    let initial = rt.presented("dashboard-bars").unwrap().0[2];
     assert_eq!(rt.state.dashboard.range, Period::Week);
     rt.click("range-month");
     rt.frame(0.15);
@@ -40,9 +40,9 @@ fn dashboard_switches_ranges_and_fits_narrow_windows() {
     let [_, y, _, h] = rt.presented("range-month").unwrap().0;
     let [_, top, _, _] = rt.presented("dashboard-dates").unwrap().0;
     assert!(top >= y + h);
-    let narrow = rt.presented("daily-bars").unwrap().0[2];
+    let narrow = rt.presented("dashboard-bars").unwrap().0[2];
     assert!(narrow > 80. && narrow < initial);
-    let viewport = rt.presented("daily-chart").unwrap().0[2];
+    let viewport = rt.presented("dashboard-chart").unwrap().0[2];
     assert!((narrow - viewport).abs() < 1.);
     assert!(rt.key_warnings().unwrap().is_empty());
 }
@@ -76,7 +76,7 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
     for (offset, index) in [(0.96, 28), (1.04, 29), (0.96, 28), (1.2, 29)] {
         rt.pointer_move(x + w * offset, y + h - 5.);
         rt.frame(0.016);
-        assert_eq!(rt.state.dashboard.hovered_day, Some(index));
+        assert_eq!(rt.state.dashboard.hovered_index, Some(index));
         let current = alpha(&rt, "bars-27");
         assert!(current <= dimmed + 0.001);
         dimmed = current;
@@ -87,9 +87,41 @@ fn hover_reveals_a_skipped_date_and_restores_labels_on_exit() {
     assert_eq!(alpha(&rt, "date-28"), 0.);
     rt.pointer_move(0., 0.);
     rt.frame(0.016);
-    assert_eq!(rt.state.dashboard.hovered_day, None);
+    assert_eq!(rt.state.dashboard.hovered_index, None);
     assert_eq!(rt.state.dashboard.metrics(&days), totals);
     rt.frame(0.3);
     assert_eq!(alpha(&rt, "bars-27"), 1.);
+    assert!(rt.key_warnings().unwrap().is_empty());
+}
+
+#[test]
+fn grouping_changes_bars_and_preserves_day_range() {
+    let mut rt = Runtime::new(
+        State::default(),
+        crate::view::mainview::view,
+        (1000., 650.),
+        Env::new(true, 1.),
+    );
+    rt.enable_key_warnings();
+    rt.frame(0.);
+    rt.frame(0.1);
+    rt.click("range-14");
+    rt.frame(0.2);
+    for (key, group) in [
+        ("group-months", Grouping::Months),
+        ("group-years", Grouping::Years),
+        ("group-days", Grouping::Days),
+    ] {
+        rt.click(key);
+        rt.frame(0.3);
+        assert_eq!(rt.state.dashboard.grouping, group);
+        assert_eq!(rt.presented("range-14").is_some(), group == Grouping::Days);
+        let [x, y, w, h] = rt.presented("bars-0").unwrap().0;
+        rt.pointer_move(x + w / 2., y + h / 2.);
+        rt.frame(0.2);
+        assert_eq!(rt.state.dashboard.hovered_index, Some(0));
+    }
+    assert_eq!(rt.state.dashboard.range, Period::TwoWeeks);
+    assert!(rt.presented("bars-13").is_some());
     assert!(rt.key_warnings().unwrap().is_empty());
 }
