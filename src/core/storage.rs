@@ -70,11 +70,6 @@ impl std::fmt::Display for StorageError {
     )
 )]
 pub trait Storage {
-    /// Storage initialization
-    fn new() -> Self
-    where
-        Self: Sized;
-
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>>;
     fn project(&self, id: ProjectId) -> StorageResult<Option<Project>>;
     fn task(&self, id: TaskId) -> StorageResult<Option<Task>>;

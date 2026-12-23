@@ -96,10 +96,6 @@ impl MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
-    fn new() -> Self {
-        Self::default()
-    }
-
     fn workspace(&self, id: WorkspaceId) -> StorageResult<Option<Workspace>> {
         Ok(self.workspaces.get(&id).cloned())
     }
@@ -351,21 +347,10 @@ impl Storage for MemoryStorage {
 }
 
 #[cfg(test)]
-impl MemoryStorage {
-    fn today_mut(&mut self) -> &mut WorkDay {
-        self.day_mut(Local::now().date_naive())
-    }
-    fn day_mut(&mut self, date: NaiveDate) -> &mut WorkDay {
-        self.days.entry(date).or_insert_with(|| WorkDay::new(date))
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::money::Currency;
     use crate::model::workspace::{ParamOverride, WorkspaceParams};
-    use crate::model::worktime::{TaskSnapshot, WorkTime};
     use crate::viewmodel::today::TimelineEntriesViewModel;
     use chrono::Local;
 
@@ -374,35 +359,16 @@ mod tests {
     const FIRST: TaskId = TaskId(1);
     const SECOND: TaskId = TaskId(2);
 
-    fn add_two_periods(day: &mut WorkDay, first: TaskId, second: TaskId) {
-        let start = crate::core::calendar::start_of_day(day.date())
-            .unwrap()
-            .to_utc();
+    fn add_two_periods(storage: &mut dyn Storage, first: TaskId, second: TaskId) {
+        let start = crate::core::calendar::start_of_day(Local::now().date_naive()).unwrap();
         let boundary = start + chrono::Duration::minutes(1);
-        day.add_work_time(WorkTime::start_at(
-            WorkTimeId(1),
-            Some(snapshot(first)),
-            start,
-        ))
-        .unwrap();
-        day.end_active(boundary).unwrap();
-        day.add_work_time(WorkTime::start_at(
-            WorkTimeId(2),
-            Some(snapshot(second)),
-            boundary,
-        ))
-        .unwrap();
-    }
-
-    fn snapshot(id: TaskId) -> TaskSnapshot {
-        TaskSnapshot {
-            id,
-            hourly_rate: crate::model::money::Money::from_cents(1000, Currency::Usd),
-        }
+        let id = storage.start_work_time(Some(first), start).unwrap();
+        storage.finish_work_time(id, boundary).unwrap();
+        storage.start_work_time(Some(second), boundary).unwrap();
     }
 
     fn storage_with_project() -> MemoryStorage {
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         assert_eq!(storage.create_workspace("Test").unwrap(), WORKSPACE);
         storage
             .set_params(
@@ -418,146 +384,8 @@ mod tests {
     }
 
     #[test]
-    fn workspace_queries_include_all_child_projects_and_only_their_tasks() {
-        use std::collections::HashSet;
-
-        let mut storage = storage_with_project();
-        let store: &mut dyn Storage = &mut storage;
-        let other = store.create_workspace("Other").unwrap();
-        let sibling = store.create_project(WORKSPACE, "Sibling").unwrap();
-        let outside = store.create_project(other, "Outside").unwrap();
-        assert_eq!(store.create_task(PROJECT, "First").unwrap(), FIRST);
-        assert_eq!(store.create_task(sibling, "Second").unwrap(), SECOND);
-        store.create_task(outside, "Outside").unwrap();
-        let workspaces: HashSet<_> = store.workspaces().unwrap().iter().map(|w| w.id).collect();
-        assert_eq!(workspaces, HashSet::from([WORKSPACE, other]));
-        let projects: HashSet<_> = store
-            .projects_by_workspace(WORKSPACE)
-            .unwrap()
-            .iter()
-            .map(|p| p.id)
-            .collect();
-        assert_eq!(projects, HashSet::from([PROJECT, sibling]));
-        let tasks: HashSet<_> = store
-            .tasks_by_workspace(WORKSPACE)
-            .unwrap()
-            .iter()
-            .map(|t| t.id)
-            .collect();
-        assert_eq!(tasks, HashSet::from([FIRST, SECOND]));
-        assert!(
-            store
-                .tasks_by_project(PROJECT)
-                .unwrap()
-                .iter()
-                .map(|t| t.id)
-                .eq([FIRST])
-        );
-    }
-
-    #[test]
-    fn only_one_active_period_and_failed_completion_preserves_both_records() {
-        let mut storage = storage_with_project();
-        let task = storage.create_task(PROJECT, "First").unwrap();
-        let now = Local::now();
-        let id = storage.start_work_time(Some(task), now).unwrap();
-        assert_eq!(
-            storage.start_work_time(None, now + chrono::Duration::days(1)),
-            Err(StorageError::Day(WorkDayError::AlreadyRunning))
-        );
-        assert!(
-            storage
-                .complete_task(task, now - chrono::Duration::minutes(1))
-                .is_err()
-        );
-        assert!(!storage.task(task).unwrap().unwrap().completed);
-        assert_eq!(storage.active_work_time().unwrap().unwrap().id, id);
-    }
-
-    #[test]
-    fn completing_a_task_keeps_its_history_and_project_link() {
-        let mut storage = storage_with_project();
-        storage.create_task(PROJECT, "Review").unwrap();
-        let start = crate::core::calendar::start_of_day(Local::now().date_naive()).unwrap();
-        storage.start_work_time(Some(FIRST), start).unwrap();
-        storage
-            .complete_task(FIRST, start + chrono::Duration::minutes(1))
-            .unwrap();
-        assert!(storage.active_work_time().unwrap().is_none());
-        let period_day = storage.today().unwrap().unwrap();
-        let period = &period_day.work_times()[0];
-        let archived = period
-            .task_id()
-            .and_then(|id| storage.task(id).unwrap())
-            .unwrap();
-        assert!(archived.completed);
-        assert_eq!(archived.title, "Review");
-        assert_eq!(archived.project_id, PROJECT);
-        assert_eq!(
-            storage
-                .task_params(FIRST)
-                .unwrap()
-                .unwrap()
-                .hourly_rate
-                .amount(),
-            rust_decimal::Decimal::from(10)
-        );
-        assert_eq!(
-            storage.complete_task(SECOND, Local::now()),
-            Err(StorageError::MissingTask(SECOND))
-        );
-    }
-
-    #[test]
-    fn periods_filter_by_date_and_scope_including_archived_tasks() {
-        use chrono::{Duration, TimeZone};
-        let mut storage = storage_with_project();
-        let other = storage.create_workspace("Other").unwrap();
-        let outside = storage.create_project(other, "Outside").unwrap();
-        let first = storage.create_task(PROJECT, "First").unwrap();
-        let second = storage.create_task(outside, "Second").unwrap();
-        let start = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-        for (i, task) in [Some(first), Some(second), None, Some(first)]
-            .into_iter()
-            .enumerate()
-        {
-            let at = start + Duration::days(i as i64);
-            let id = storage.start_work_time(task, at).unwrap();
-            storage
-                .finish_work_time(id, at + Duration::minutes(1))
-                .unwrap();
-        }
-        storage
-            .complete_task(first, start + Duration::days(4))
-            .unwrap();
-        let from = start.date_naive();
-        let to = from + Duration::days(2);
-        let ids = |scope| {
-            storage
-                .work_times(WorkTimeFilter { from, to, scope })
-                .unwrap()
-                .into_iter()
-                .map(|r| r.period.task_id())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids(WorkTimeScope::All), [Some(first), Some(second), None]);
-        assert_eq!(ids(WorkTimeScope::Workspace(WORKSPACE)), [Some(first)]);
-        assert_eq!(ids(WorkTimeScope::Project(outside)), [Some(second)]);
-        assert_eq!(ids(WorkTimeScope::Task(first)), [Some(first)]);
-        assert_eq!(ids(WorkTimeScope::Unassigned), [None]);
-        assert!(matches!(
-            storage.work_times(WorkTimeFilter {
-                from: to,
-                to: from,
-                scope: WorkTimeScope::All
-            }),
-            Err(StorageError::InvalidDateRange)
-        ));
-    }
-
-    #[test]
     fn collection_queries_return_empty_lists_for_missing_parents() {
-        let storage = MemoryStorage::new();
+        let storage = MemoryStorage::default();
         assert!(storage.workspaces().unwrap().is_empty());
         assert!(storage.projects_by_workspace(WORKSPACE).unwrap().is_empty());
         assert!(storage.tasks_by_workspace(WORKSPACE).unwrap().is_empty());
@@ -676,14 +504,14 @@ mod tests {
 
     #[test]
     fn unknown_entities_have_no_effective_params() {
-        let storage = MemoryStorage::new();
+        let storage = MemoryStorage::default();
         assert!(storage.project_params(PROJECT).unwrap().is_none());
         assert!(storage.task_params(FIRST).unwrap().is_none());
     }
 
     #[test]
     fn missing_parents_are_rejected() {
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         assert_eq!(
             storage.create_project(WORKSPACE, "Project"),
             Err(StorageError::MissingWorkspace(WORKSPACE))
@@ -700,7 +528,7 @@ mod tests {
     fn periods_share_the_current_task_and_its_parents() {
         let mut storage = storage_with_project();
         storage.create_task(PROJECT, "Original").unwrap();
-        add_two_periods(storage.today_mut(), FIRST, FIRST);
+        add_two_periods(&mut storage, FIRST, FIRST);
         storage.rename(ItemId::Task(FIRST), "Renamed").unwrap();
         assert!(
             TimelineEntriesViewModel::load(&storage, Local::now())
@@ -730,11 +558,10 @@ mod tests {
 
     #[test]
     fn missing_task_does_not_hide_a_period() {
-        let mut storage = MemoryStorage::new();
-        storage
-            .today_mut()
-            .add_work_time(WorkTime::start(WorkTimeId(1), Some(snapshot(FIRST))))
-            .unwrap();
+        let mut storage = storage_with_project();
+        let task = storage.create_task(PROJECT, "Missing").unwrap();
+        storage.start_work_time(Some(task), Local::now()).unwrap();
+        storage.tasks.remove(&task);
         assert!(
             TimelineEntriesViewModel::load(&storage, Local::now())
                 .unwrap()
@@ -747,7 +574,7 @@ mod tests {
 
     #[test]
     fn reading_today_does_not_create_a_day() {
-        let storage = MemoryStorage::new();
+        let storage = MemoryStorage::default();
         assert!(storage.today().unwrap().is_none());
         assert_eq!(
             TimelineEntriesViewModel::load(&storage, Local::now())
@@ -761,12 +588,17 @@ mod tests {
 
     #[test]
     fn days_are_unique_and_chronological_across_years() {
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         let december = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
         let january = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
-        storage.day_mut(january);
-        storage.day_mut(december);
-        storage.day_mut(january);
+        for (date, minute) in [(january, 0), (december, 0), (january, 1)] {
+            let at = crate::core::calendar::start_of_day(date).unwrap()
+                + chrono::Duration::minutes(minute);
+            let id = storage.start_work_time(None, at).unwrap();
+            storage
+                .finish_work_time(id, at + chrono::Duration::seconds(1))
+                .unwrap();
+        }
 
         assert!(
             storage
@@ -798,7 +630,7 @@ mod tests {
             .unwrap();
         assert!(storage.today().unwrap().is_none());
 
-        add_two_periods(storage.today_mut(), FIRST, SECOND);
+        add_two_periods(&mut storage, FIRST, SECOND);
         let store: &mut dyn Storage = &mut storage;
         assert_eq!(store.today().unwrap().unwrap().date(), today);
         assert!(

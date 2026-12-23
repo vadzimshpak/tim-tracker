@@ -231,7 +231,7 @@ mod tests {
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 0, 0).unwrap();
         let clock = simulated_clock(start);
         let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
         let last = start + Duration::seconds(30);
         vm.follow_clock(
@@ -263,7 +263,7 @@ mod tests {
     }
 
     fn storage_with_task() -> MemoryStorage {
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         for level in [
             ProjectLevel::Workspaces,
             ProjectLevel::Projects(WorkspaceId(1)),
@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn timer_without_task_follows_clock_and_creates_no_workspace() {
         let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         let start = Local.with_ymd_and_hms(2026, 2, 10, 9, 15, 20).unwrap();
         let clock = simulated_clock(start);
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
@@ -487,7 +487,7 @@ mod tests {
         let clock = simulated_clock(start);
         let later = start + Duration::days(2);
         let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         let id = storage.start_work_time(None, later).unwrap();
         storage
             .finish_work_time(id, later + Duration::minutes(1))
@@ -531,7 +531,7 @@ mod tests {
         let start = midnight - Duration::minutes(1);
         let clock = simulated_clock(start);
         let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::new();
+        let mut storage = MemoryStorage::default();
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
         vm.stop_timer(&mut storage, clock(midnight)).unwrap();
         assert!(!vm.is_timer_running());
