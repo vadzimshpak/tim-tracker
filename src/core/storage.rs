@@ -25,6 +25,7 @@ pub enum StorageError {
     WorkspaceCannotInherit,
     InvalidRate,
     IdExhausted,
+    Database(String),
     InvalidDay,
     InvalidDateRange,
     Day(WorkDayError),
@@ -39,6 +40,7 @@ impl From<WorkDayError> for StorageError {
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Database(message) => message,
             Self::InvalidDateRange => "End date must not precede start date.",
             Self::InvalidDay => "The workday is unavailable.",
             Self::Day(error) => match error {
