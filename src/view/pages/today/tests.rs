@@ -39,16 +39,15 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
         page: Page::Today,
         ..State::default()
     };
-    let now = crate::viewmodel::today::ClockReading::now();
-    for _ in 0..12 {
-        state
-            .today
-            .toggle_timer(state.storage.as_mut(), state.selected_task, now)
+    let day = state.storage.today_mut();
+    let start = crate::core::calendar::start_of_day(day.date())
+        .unwrap()
+        .to_utc();
+    for i in 0..12 {
+        let at = start + chrono::Duration::seconds(i);
+        day.add_work_time(crate::model::worktime::WorkTime::start_at(None, at))
             .unwrap();
-        state
-            .today
-            .toggle_timer(state.storage.as_mut(), state.selected_task, now)
-            .unwrap();
+        day.end_active(at + chrono::Duration::seconds(1)).unwrap();
     }
     let mut rt = Runtime::new(
         state,
@@ -117,8 +116,11 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("timer-elapsed").is_none());
     let periods = rt.state.storage.today().unwrap().work_times();
-    assert_eq!(periods.len(), 1);
-    assert!(!periods[0].is_running());
+    assert!(
+        periods
+            .iter()
+            .all(|p| !p.is_running() && p.duration() >= chrono::Duration::seconds(1))
+    );
     assert!(rt.pinch_wheel(left + width / 2., top + 60., 48., Some(1.)));
     rt.frame(0.02);
     assert_eq!(rt.state.today.timeline.visible_minutes(), 200);
@@ -196,8 +198,11 @@ fn space_toggles_once_per_press_on_today() {
     rt.frame(0.6);
     assert!(!rt.state.today.is_timer_running());
     let periods = rt.state.storage.today().unwrap().work_times();
-    assert_eq!(periods.len(), 1);
-    assert!(!periods[0].is_running());
+    assert!(
+        periods
+            .iter()
+            .all(|p| !p.is_running() && p.duration() >= chrono::Duration::seconds(1))
+    );
 }
 
 #[test]

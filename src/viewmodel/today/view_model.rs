@@ -1,9 +1,9 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
-use crate::core::calendar::start_of_day;
+use crate::core::calendar::next_day_start;
 use crate::core::storage::{Storage, StorageError};
 use crate::model::workspace::TaskId;
-use crate::model::worktime::{TaskSnapshot, WorkTime, WorkTimeError};
+use crate::model::worktime::{TaskSnapshot, WorkDay, WorkDayError, WorkTime};
 use chrono::{DateTime, Local, NaiveDate};
 use std::time::Instant;
 
@@ -38,7 +38,7 @@ impl ClockReading {
 )]
 pub enum TimerError {
     Storage(StorageError),
-    Period(WorkTimeError),
+    Day(WorkDayError),
     InvalidDay,
     ClockChanged,
 }
@@ -109,7 +109,10 @@ impl TodayViewModel {
             None
         };
         let now = clock.wall;
-        Self::start_period(storage, snapshot, now);
+        storage
+            .day_mut(now.date_naive())
+            .add_work_time(WorkTime::start_at(snapshot, now.to_utc()))
+            .map_err(TimerError::Day)?;
         self.timer = Some(Timer {
             started: clock,
             last_tick: now,
@@ -129,28 +132,41 @@ impl TodayViewModel {
 
     fn finish_at_last_tick(&mut self, storage: &mut dyn Storage) -> Result<(), TimerError> {
         if let Some(last) = self.last_tick() {
-            Self::end_period(storage, last.date_naive(), last)?;
+            storage
+                .day_mut(last.date_naive())
+                .end_active(last.to_utc())
+                .map_err(TimerError::Day)?;
             self.timer = None;
         }
         Ok(())
     }
 
-    fn start_period(storage: &mut dyn Storage, task: Option<TaskSnapshot>, at: DateTime<Local>) {
-        let date = at.date_naive();
-        storage
-            .day_mut(date)
-            .add_work_time(WorkTime::start_at(task, at.to_utc()));
-    }
-
-    fn end_period(
+    fn split_days(
         storage: &mut dyn Storage,
-        date: NaiveDate,
-        at: DateTime<Local>,
-    ) -> Result<Option<TaskSnapshot>, TimerError> {
-        storage
-            .day_mut(date)
-            .end_active(at.to_utc())
-            .map_err(TimerError::Period)
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<(), TimerError> {
+        // Validate every affected day before committing any changes to storage.
+        let mut day = storage.day(from).cloned().ok_or(TimerError::InvalidDay)?;
+        let mut finished = Vec::new();
+        while day.date() < to {
+            let boundary = next_day_start(day.date()).ok_or(TimerError::InvalidDay)?;
+            let task = day.end_active(boundary.to_utc()).map_err(TimerError::Day)?;
+            finished.push(day);
+            let date = boundary.date_naive();
+            day = storage
+                .day(date)
+                .cloned()
+                .unwrap_or_else(|| WorkDay::new(date));
+            day.add_work_time(WorkTime::start_at(task, boundary.to_utc()))
+                .map_err(TimerError::Day)?;
+        }
+        finished.push(day);
+        for day in finished {
+            let date = day.date();
+            *storage.day_mut(date) = day;
+        }
+        Ok(())
     }
 
     pub fn follow_clock(
@@ -162,7 +178,7 @@ impl TodayViewModel {
             return Ok(());
         };
         let now = clock.wall;
-        let mut date = timer.last_tick.date_naive();
+        let date = timer.last_tick.date_naive();
         // Validate before splitting days so a clock jump cannot create phantom periods.
         if clock.drift_exceeds_limit(timer.started) || now.date_naive() < date {
             self.finish_at_last_tick(storage)?;
@@ -172,15 +188,8 @@ impl TodayViewModel {
         if now < timer.last_tick {
             return Ok(());
         }
-        // A sleeping computer can miss several local midnights.
-        while date < now.date_naive() {
-            date = date.succ_opt().ok_or(TimerError::InvalidDay)?;
-            let Some(boundary) = start_of_day(date) else {
-                continue;
-            };
-            let task = Self::end_period(storage, timer.last_tick.date_naive(), boundary)?;
-            Self::start_period(storage, task, boundary);
-            timer.last_tick = boundary;
+        if date < now.date_naive() {
+            Self::split_days(storage, date, now.date_naive())?;
         }
         self.timeline.select_time(now.time());
         timer.last_tick = now;
@@ -405,6 +414,59 @@ mod tests {
         assert_eq!(periods[0].duration(), Duration::minutes(2));
         assert!(periods.iter().all(|period| period.task_id().is_none()));
         assert!(periods[1].is_running());
+    }
+
+    #[test]
+    fn conflicting_rollover_leaves_all_days_and_timer_unchanged() {
+        let start = Local.with_ymd_and_hms(2026, 2, 10, 12, 0, 0).unwrap();
+        let clock = simulated_clock(start);
+        let later = start + Duration::days(2);
+        let mut vm = TodayViewModel::default();
+        let mut storage = MemoryStorage::new();
+        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
+        let day = storage.day_mut(later.date_naive());
+        day.add_work_time(WorkTime::start_at(None, later.to_utc()))
+            .unwrap();
+        day.end_active(later.to_utc() + Duration::minutes(1))
+            .unwrap();
+        assert!(matches!(
+            vm.follow_clock(&mut storage, clock(later)),
+            Err(TimerError::Day(WorkDayError::OverlappingPeriod))
+        ));
+        assert_eq!(vm.last_tick(), Some(start));
+        assert!(storage.day(start.date_naive()).unwrap().work_times()[0].is_running());
+        assert!(
+            storage
+                .day(start.date_naive().succ_opt().unwrap())
+                .is_none()
+        );
+        assert_eq!(
+            storage.day(later.date_naive()).unwrap().work_times().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn stopping_exactly_at_midnight_keeps_only_the_previous_day() {
+        let midnight = Local.with_ymd_and_hms(2026, 2, 11, 0, 0, 0).unwrap();
+        let start = midnight - Duration::minutes(1);
+        let clock = simulated_clock(start);
+        let mut vm = TodayViewModel::default();
+        let mut storage = MemoryStorage::new();
+        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
+        vm.stop_timer(&mut storage, clock(midnight)).unwrap();
+        assert!(!vm.is_timer_running());
+        assert!(
+            storage
+                .day(midnight.date_naive())
+                .unwrap()
+                .work_times()
+                .is_empty()
+        );
+        assert_eq!(
+            storage.day(start.date_naive()).unwrap().work_times()[0].duration(),
+            Duration::minutes(1)
+        );
     }
 
     #[test]

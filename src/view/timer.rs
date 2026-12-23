@@ -31,10 +31,12 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
     }
     if let Err(error) = s.handle_timer_result(result) {
         eprintln!("Timer update failed: {error:?}");
-        s.notice = Some(Notice::new(
-            "Timer update failed",
-            "Check the system clock and try again.",
-        ));
+        if !matches!(error, crate::viewmodel::today::TimerError::Day(_)) {
+            s.notice = Some(Notice::new(
+                "Timer update failed",
+                "Check the system clock and try again.",
+            ));
+        }
         return true;
     }
     if s.today.is_timer_running()

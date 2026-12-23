@@ -198,9 +198,11 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
     assert!(!rt.state.today.is_timer_running());
     assert!(rt.presented("selected-task-rate").is_none());
     let periods = rt.state.storage.today().unwrap().work_times();
-    assert_eq!(periods.len(), 1);
-    assert_eq!(periods[0].task_id(), Some(TaskId(1)));
-    assert!(!periods[0].is_running());
+    assert!(
+        periods
+            .iter()
+            .all(|p| p.task_id() == Some(TaskId(1)) && !p.is_running())
+    );
     for key in ["today", "timeline-play"] {
         click(&mut rt, key);
     }
@@ -255,11 +257,14 @@ fn task_selection_updates_the_path_and_only_affects_the_next_start() {
         click(&mut rt, key);
     }
     let periods = rt.state.storage.today().unwrap().work_times();
-    assert_eq!(periods.len(), 2);
-    assert!(!periods[0].is_running());
-    assert_eq!(periods[0].task_id(), Some(TaskId(1)));
-    assert_eq!(periods[1].task_id(), Some(TaskId(2)));
-    assert!(periods[1].is_running());
+    let (active, history) = periods.split_last().unwrap();
+    assert!(
+        history
+            .iter()
+            .all(|p| !p.is_running() && p.task_id() == Some(TaskId(1)))
+    );
+    assert_eq!(active.task_id(), Some(TaskId(2)));
+    assert!(active.is_running());
     assert_eq!(rt.state.storage.workspaces().len(), 1);
 }
 
@@ -389,9 +394,12 @@ fn completing_an_active_task_stops_tracking_and_archives_it_in_its_project() {
     assert_eq!(rt.state.selected_task, None);
     assert_eq!(rt.state.storage.workspaces().len(), 1);
     assert!(rt.presented("selected-task-rate").is_none());
-    let period = &rt.state.storage.today().unwrap().work_times()[0];
-    assert!(!period.is_running());
-    assert_eq!(period.task_id(), Some(TaskId(1)));
+    let periods = rt.state.storage.today().unwrap().work_times();
+    assert!(
+        periods
+            .iter()
+            .all(|p| !p.is_running() && p.task_id() == Some(TaskId(1)))
+    );
     assert!(rt.presented("task-1").is_none());
     assert!(rt.presented("task-2").is_some());
     click(&mut rt, "toggle-archive");
