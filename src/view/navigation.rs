@@ -4,5 +4,6 @@ pub enum Page {
     Dashboard,
     Today,
     Projects,
+    Reports,
     Settings,
 }

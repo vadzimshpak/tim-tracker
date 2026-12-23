@@ -1,5 +1,23 @@
 use rune::Icon;
 
+pub(super) static TOGGLE: Icon = Icon {
+    name: "nav-toggle",
+    view: 16.,
+    body: r#"<rect x="1" y="2" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M5.5 2v12" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M2 4Q2 3 3 3H5V13H3Q2 13 2 12Z" fill="currentColor" fill-opacity=".4"/>"#,
+};
+
+pub(super) static REPORTS: Icon = Icon {
+    name: "nav-reports",
+    view: 16.,
+    body: r#"<g fill="currentColor">
+        <rect x=".5" y="9" width="4" height="6" rx="1.2" fill-opacity=".65"/>
+        <rect x="6" y="5" width="4" height="10" rx="1.2" fill-opacity=".85"/>
+        <rect x="11.5" y="1" width="4" height="14" rx="1.2"/>
+    </g>"#,
+};
+
 pub(super) static DASHBOARD: Icon = Icon {
     name: "nav-dashboard",
     view: 16.,

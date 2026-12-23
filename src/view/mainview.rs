@@ -2,9 +2,11 @@
 use crate::model::workspace::TaskId;
 use crate::state::State;
 use crate::view::layout::{content, sidebar, workspace_path};
-use rune::{Cx, El};
+use rune::{Cx, El, row};
 use rune_kit::shell::Toolbar;
 use rune_kit::{Kit, SplitView};
+
+pub(crate) use sidebar::install_icons;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
@@ -12,7 +14,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let rate = s.selected_task.and_then(|id| s.storage.task_params(id));
 
     let mut overlays = Vec::new();
-    let shell = SplitView::new(content::render(s, &k, &mut overlays))
+    let main = row()
+        .w_full()
+        .children((!s.sidebar.is_open()).then(|| sidebar::compact(s, &k)))
+        .child(content::render(s, &k, &mut overlays).grow(1.).min_w(0.));
+    let shell = SplitView::new(main)
         .sidebar(
             &s.sidebar,
             |s: &mut State| &mut s.sidebar,
@@ -21,6 +27,40 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .toolbar(Toolbar::new().trailing(workspace_path::render(path, rate, &k)))
         .build(&k);
     rune_kit::root(shell, overlays)
+}
+
+#[test]
+fn compact_navigation_opens_reports_and_restores_sidebar_width() {
+    use crate::view::navigation::Page;
+    use rune::{Env, Runtime};
+
+    let mut state = State::default();
+    state.sidebar.set_width(280.);
+    let mut rt = Runtime::new(state, view, (1000., 600.), Env::new(true, 1.));
+    rt.enable_key_warnings();
+    rt.frame(0.);
+    rt.click("sidebar-toggle");
+    rt.frame(0.1);
+    rt.frame(1.);
+    assert!(!rt.state.sidebar.is_open());
+    for key in ["dashboard", "today", "projects", "reports", "settings"] {
+        let [x, y, w, h] = rt.presented(&format!("compact-{key}")).unwrap().0;
+        assert!(x >= 0. && x + w <= 64. && w > 0. && y + h <= 600.);
+    }
+    rt.click("compact-reports");
+    rt.frame(1.1);
+    assert_eq!(rt.state.page, Page::Reports);
+    let [x, _, w, _] = rt.presented("page-reports").unwrap().0;
+    assert!(x >= 48. && x + w <= 1000., "x={x}, w={w}");
+    rt.click("sidebar-toggle");
+    rt.frame(1.2);
+    rt.frame(2.);
+    assert!(rt.state.sidebar.is_open());
+    assert_eq!(rt.state.sidebar.width(), 280.);
+    assert_eq!(rt.state.page, Page::Reports);
+    assert!(rt.presented("compact-navigation").is_none());
+    assert!(rt.presented("reports").is_some());
+    assert!(rt.key_warnings().unwrap().is_empty());
 }
 
 #[test]

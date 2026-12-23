@@ -4,6 +4,7 @@ use rune::El;
 
 use crate::view::pages::dashboard;
 use crate::view::pages::projects;
+use crate::view::pages::reports;
 use crate::view::pages::settings;
 use crate::view::pages::today;
 
@@ -12,6 +13,7 @@ pub fn render(s: &State, k: &rune_kit::Kit, overlays: &mut Vec<El>) -> El {
         Page::Dashboard => dashboard::render().key("page-dashboard"),
         Page::Today => today::render(&s.today, s.storage.as_ref(), k).key("page-today"),
         Page::Projects => projects::render(s, k, overlays).key("page-projects"),
+        Page::Reports => reports::render().key("page-reports"),
         Page::Settings => settings::render().key("page-settings"),
     }
 }
@@ -31,6 +33,7 @@ fn switching_pages_preserves_element_identity() {
     for (i, page) in [
         Page::Today,
         Page::Projects,
+        Page::Reports,
         Page::Settings,
         Page::Today,
         Page::Dashboard,
