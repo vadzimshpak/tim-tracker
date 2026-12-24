@@ -7,14 +7,30 @@ use chrono::{DateTime, Duration, Utc};
 pub struct WorkSummary {
     pub duration: Duration,
     totals: Vec<Money>,
+    conversion: Option<crate::core::exchange::Conversion>,
 }
 
 impl WorkSummary {
+    pub fn for_display(conversion: Option<crate::core::exchange::Conversion>) -> Self {
+        let Some(conversion) = conversion else {
+            return Self::default();
+        };
+        Self {
+            duration: Duration::zero(),
+            totals: vec![Money::from_cents(0, conversion.target)],
+            conversion: Some(conversion),
+        }
+    }
+
     pub fn include(&mut self, period: &WorkTime, now: DateTime<Utc>) {
         self.duration += period.duration_at(now);
         // Unassigned time contributes duration without introducing a currency.
         if period.hourly_rate().is_some() {
-            period.earnings_at(now).accumulate(&mut self.totals);
+            let amount = period.earnings_at(now);
+            self.conversion
+                .as_ref()
+                .map_or(amount, |fx| fx.convert(amount))
+                .accumulate(&mut self.totals);
         }
     }
 

@@ -17,6 +17,7 @@ pub struct DashboardViewModel {
     pub chart_width: f32,
     pub hovered_index: Option<usize>,
     pub period_hover: Option<PeriodHover>,
+    pub rate_note: Option<String>,
     pub currency_open: bool,
     pub currencies: Vec<Currency>,
     pub selected_currency: Option<Currency>,
@@ -30,6 +31,7 @@ pub enum PeriodHover {
 
 impl DashboardViewModel {
     pub fn refresh(&mut self, storage: &dyn Storage, now: DateTime<Utc>) {
+        self.rate_note = crate::core::exchange::Conversion::note(storage);
         self.loaded_day = storage.settings().day(now).map(|d| d.date);
         self.data = self.load(storage, now).into();
         self.currency_open = false;
@@ -187,4 +189,46 @@ fn sqlite_dashboard_agrees_with_today_and_preserves_historical_currency() {
         );
         assert_eq!(vm.metrics(stats), (Decimal::new(2, 2), 1));
     }
+}
+
+#[test]
+fn unified_dashboard_converts_live_and_finished_periods_without_changing_today() {
+    use crate::{model::CurrencyDisplay, viewmodel::today::TimelineEntriesViewModel};
+    use chrono::{Local, TimeZone};
+    let mut store = crate::storage::memory::MemoryStorage::default();
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    store.change_timezone(chrono_tz::UTC, now).unwrap();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    let task = store.create_task(p, "Task").unwrap();
+    let at = now.with_timezone(&Local);
+    let id = store
+        .start_work_time(Some(task), at - Duration::hours(2))
+        .unwrap();
+    store.finish_work_time(id, at - Duration::hours(1)).unwrap();
+    store.start_work_time(Some(task), at).unwrap();
+    store
+        .set_currency_display(CurrencyDisplay::Unified(Currency::Pln))
+        .unwrap();
+    let mut vm = DashboardViewModel::default();
+    vm.refresh(&store, now);
+    assert_eq!(vm.currency(), Currency::Usd);
+    assert!(vm.rate_note.is_some());
+    store
+        .save_exchange_rates(crate::core::exchange::sample_rates())
+        .unwrap();
+    for grouping in [Grouping::Days, Grouping::Months, Grouping::Years] {
+        vm.grouping = grouping;
+        vm.refresh(&store, now);
+        vm.tick(now + Duration::minutes(30));
+        assert_eq!(vm.currencies, [Currency::Pln]);
+        let LoadState::Ready(stats) = &vm.data else {
+            panic!()
+        };
+        assert_eq!(vm.metrics(stats).0, Decimal::from(120));
+        vm.hovered_index = Some(stats.len() - 1);
+        assert_eq!(vm.metrics(stats).0, Decimal::from(120));
+    }
+    let today = TimelineEntriesViewModel::load(&store, at).unwrap();
+    assert_eq!(today.summary.amount(Currency::Usd), Decimal::from(20));
 }

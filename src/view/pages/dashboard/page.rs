@@ -62,6 +62,14 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .child(metrics(vm, stats, k, overlays))
                         .child(period_picker(dates, vm, k, overlays)),
                 )
-                .child(chart(stats, vm, k)),
+                .child(chart(stats, vm, k))
+                .children(vm.rate_note.as_ref().map(|note| {
+                    text(note.clone())
+                        .key("dashboard-rate-note")
+                        .font(k.ty.small)
+                        .color(k.c.text_muted)
+                        .w_full()
+                        .wrap()
+                })),
         )
 }

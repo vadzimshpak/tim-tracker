@@ -38,6 +38,32 @@ pub struct Conversion {
 }
 
 impl Conversion {
+    pub fn from_storage(storage: &dyn crate::core::storage::Storage) -> Option<Self> {
+        let crate::model::CurrencyDisplay::Unified(target) = storage.settings().currency_display
+        else {
+            return None;
+        };
+        Some(Self {
+            target,
+            rates: storage.exchange_rates()?.clone(),
+        })
+    }
+
+    pub fn note(storage: &dyn crate::core::storage::Storage) -> Option<String> {
+        let crate::model::CurrencyDisplay::Unified(target) = storage.settings().currency_display
+        else {
+            return None;
+        };
+        Some(match storage.exchange_rates() {
+            Some(rates) => format!(
+                "Converted to {} using Frankfurter rates retrieved {} UTC",
+                target.code(),
+                rates.fetched_at.format("%Y-%m-%d %H:%M")
+            ),
+            None => "Exchange rates unavailable. Showing original currencies.".into(),
+        })
+    }
+
     pub fn convert(&self, value: Money) -> Money {
         value.convert(
             self.target,

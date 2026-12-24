@@ -43,6 +43,7 @@ pub fn load(
     grouping: Grouping,
     now: DateTime<Utc>,
 ) -> StorageResult<Vec<PeriodStats>> {
+    let conversion = crate::core::exchange::Conversion::from_storage(storage);
     let counts = storage.completed_tasks_by_day(filter)?;
     let mut groups = BTreeMap::new();
     // Keep an entry for empty intervals, including a partial first or last month.
@@ -51,7 +52,7 @@ pub fn load(
             .entry(grouping.key(date))
             .or_insert_with(|| PeriodStats {
                 date,
-                work: WorkSummary::default(),
+                work: WorkSummary::for_display(conversion.clone()),
                 tasks: 0,
                 active: None,
             });
