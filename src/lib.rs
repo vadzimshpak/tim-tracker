@@ -4,6 +4,7 @@ mod app;
 mod core;
 mod model;
 mod reports;
+mod services;
 mod state;
 mod storage;
 mod view;

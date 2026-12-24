@@ -20,6 +20,8 @@ typst = "0.15"
 typst-as-lib = "0.18"
 typst-assets = { version = "0.15", features = ["fonts"] }
 typst-pdf = "0.15"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
 
 [profile.rune-hot]
 inherits = "dev"
