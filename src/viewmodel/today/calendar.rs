@@ -1,4 +1,4 @@
-use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeScope};
+use crate::core::storage::{Storage, StorageError, StorageResult};
 use chrono::{Datelike, Months, NaiveDate};
 use std::collections::BTreeSet;
 
@@ -22,19 +22,7 @@ impl Calendar {
             .checked_add_months(Months::new(1))
             .and_then(|date| date.pred_opt())
             .ok_or(StorageError::InvalidDay)?;
-        let filter = WorkTimeFilter {
-            from: month,
-            to: end.min(today),
-            scope: WorkTimeScope::All,
-        };
-        let mut activity: BTreeSet<_> = storage
-            .completed_tasks_by_day(filter)?
-            .into_keys()
-            .collect();
-        storage.visit_periods(filter, &mut |day, _| {
-            activity.insert(day);
-            Ok(())
-        })?;
+        let activity = storage.activity_days(month, end.min(today))?;
         Ok(Self {
             month,
             today,

@@ -10,6 +10,27 @@ fn working_day(value: String) -> StorageResult<NaiveDate> {
     value.parse().map_err(|_| StorageError::InvalidDay)
 }
 
+pub(super) fn activity_days(
+    db: &Connection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> StorageResult<std::collections::BTreeSet<NaiveDate>> {
+    if from > to {
+        return Err(StorageError::InvalidDateRange);
+    }
+    let mut statement = db.prepare_cached(
+        "SELECT day FROM periods WHERE day BETWEEN ?1 AND ?2
+         UNION
+         SELECT completed_day FROM tasks WHERE completed_day BETWEEN ?1 AND ?2",
+    )?;
+    let mut rows = statement.query([from.to_string(), to.to_string()])?;
+    let mut days = std::collections::BTreeSet::new();
+    while let Some(row) = rows.next()? {
+        days.insert(working_day(row.get(0)?)?);
+    }
+    Ok(days)
+}
+
 pub(super) fn completed_tasks_by_day(
     db: &Connection,
     filter: WorkTimeFilter,

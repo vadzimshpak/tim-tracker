@@ -339,6 +339,26 @@ impl Storage for MemoryStorage {
         Ok(rows)
     }
 
+    fn activity_days(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> StorageResult<std::collections::BTreeSet<NaiveDate>> {
+        if from > to {
+            return Err(StorageError::InvalidDateRange);
+        }
+        let periods = self
+            .days
+            .range(from..=to)
+            .filter(|(_, day)| !day.work_times().is_empty())
+            .map(|(&date, _)| date);
+        let completions = self.tasks.values().filter_map(|task| match task.status {
+            TaskStatus::Completed { day, .. } if (from..=to).contains(&day) => Some(day),
+            _ => None,
+        });
+        Ok(periods.chain(completions).collect())
+    }
+
     fn completed_tasks_by_day(
         &self,
         filter: WorkTimeFilter,

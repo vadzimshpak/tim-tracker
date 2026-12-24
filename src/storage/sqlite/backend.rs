@@ -151,6 +151,14 @@ impl Storage for SqliteStorage {
         query::visit_periods(&self.db, filter, visit)
     }
 
+    fn activity_days(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> StorageResult<std::collections::BTreeSet<NaiveDate>> {
+        query::activity_days(&self.db, from, to)
+    }
+
     fn completed_tasks_by_day(
         &self,
         filter: WorkTimeFilter,

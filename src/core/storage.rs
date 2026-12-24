@@ -102,14 +102,7 @@ pub trait Storage {
         }
         let today = settings.day(now).ok_or(StorageError::InvalidDay)?;
         let target = now.with_timezone(&zone).date_naive();
-        let occupied = |date| -> StorageResult<bool> {
-            Ok(self
-                .day(date)?
-                .is_some_and(|day| !day.work_times().is_empty())
-                || !self
-                    .completed_tasks_by_day(WorkTimeFilter::day(date))?
-                    .is_empty())
-        };
+        let occupied = |date| self.activity_days(date, date).map(|days| !days.is_empty());
         let defer = occupied(today.date)? || (target < today.date && occupied(target)?);
         Ok(crate::model::Settings {
             timezone: zone,
@@ -218,6 +211,13 @@ pub trait Storage {
         }
         Ok(())
     }
+
+    /// Dates with work periods or dated task completions, inclusive.
+    fn activity_days(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> StorageResult<std::collections::BTreeSet<NaiveDate>>;
 
     /// Counts by recorded working day, inclusive. Omits zero counts and undated archives.
     fn completed_tasks_by_day(

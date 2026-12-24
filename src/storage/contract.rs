@@ -324,6 +324,40 @@ fn short_unassigned_period_is_discarded_without_creating_projects(storage: &mut 
     assert!(storage.workspaces().unwrap().is_empty());
 }
 
+fn activity_days_include_only_dates_with_work_or_completions(storage: &mut dyn Storage) {
+    let start = noon();
+    storage
+        .change_timezone(chrono_tz::UTC, start.to_utc())
+        .unwrap();
+    let at = |offset| start + Duration::days(offset);
+    let date = |offset| at(offset).to_utc().date_naive();
+    let (_, project) = setup(storage);
+    for offset in [0, 2] {
+        let task = storage.create_task(project, "Done").unwrap();
+        storage.complete_task(task, at(offset)).unwrap();
+    }
+    for offset in [1, 2, 3] {
+        let id = storage.start_work_time(None, at(offset)).unwrap();
+        let seconds = if offset == 1 { 0 } else { 5 };
+        storage
+            .finish_work_time(id, at(offset) + Duration::seconds(seconds))
+            .unwrap();
+    }
+    storage.start_work_time(None, at(4)).unwrap();
+    assert_eq!(
+        storage.activity_days(date(0), date(4)).unwrap(),
+        [date(0), date(2), date(3), date(4)].into()
+    );
+    assert_eq!(
+        storage.activity_days(date(1), date(2)).unwrap(),
+        [date(2)].into()
+    );
+    assert_eq!(
+        storage.activity_days(date(2), date(1)),
+        Err(StorageError::InvalidDateRange)
+    );
+}
+
 fn defer_timezone_after_completion_without_tracking(storage: &mut dyn Storage) {
     use chrono_tz::America::New_York;
     let now = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 1, 0, 0).unwrap();
@@ -460,6 +494,7 @@ macro_rules! storage_contract {
             conflict_stops_at_boundary_and_preserves_history,
             preserves_short_fragments_across_midnight,
             short_unassigned_period_is_discarded_without_creating_projects,
+            activity_days_include_only_dates_with_work_or_completions,
             defer_timezone_after_completion_without_tracking,
             schedule_timezone_after_work_and_split_a_running_period_at_old_midnight,
         );
