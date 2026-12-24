@@ -121,6 +121,7 @@ fn polling_after_clock_change_shows_notice_outside_today() {
     let mut state = State::default();
     let mut start = ClockReading::now();
     start.wall -= chrono::Duration::hours(1);
+    state.select_test_task();
     state.toggle_timer(start).unwrap();
     let mut rt = Runtime::new(
         state,

@@ -39,6 +39,13 @@ impl State {
     }
 
     #[cfg(test)]
+    pub(crate) fn select_test_task(&mut self) {
+        let workspace = self.storage.create_workspace("Work").unwrap();
+        let project = self.storage.create_project(workspace, "Project").unwrap();
+        self.selection.task = Some(self.storage.create_task(project, "Task").unwrap());
+    }
+
+    #[cfg(test)]
     pub(crate) fn on_page(page: Page) -> Self {
         let mut state = Self::default();
         state.navigation.page = page;

@@ -4,7 +4,8 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 #[test]
 fn search_selects_a_working_zone_and_locks_while_tracking() {
-    let state = State::on_page(Page::Settings);
+    let mut state = State::on_page(Page::Settings);
+    state.select_test_task();
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,

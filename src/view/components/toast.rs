@@ -2,22 +2,29 @@ use crate::state::State;
 use rune::El;
 use rune_kit::{Kit, Toast, ToastRegion};
 
-pub struct Notice {
-    title: String,
-    description: String,
+pub enum Notice {
+    TaskRequired,
+    Message { title: String, description: String },
 }
 
 impl Notice {
     pub fn new(title: impl Into<String>, description: impl Into<String>) -> Self {
-        Self {
+        Self::Message {
             title: title.into(),
             description: description.into(),
         }
     }
 
     pub fn render(&self, k: &Kit) -> El {
-        let toast = Toast::new("app-toast", &self.title)
-            .description(&self.description)
+        let (title, description) = match self {
+            Self::TaskRequired => (
+                "Select a task",
+                "Choose a task in Projects to start the timer.",
+            ),
+            Self::Message { title, description } => (title.as_str(), description.as_str()),
+        };
+        let toast = Toast::new("app-toast", title)
+            .description(description)
             .on_close(|s: &mut State| s.notice = None)
             .build(k);
         ToastRegion::new().toast(toast).build(k)

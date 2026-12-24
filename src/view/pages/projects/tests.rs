@@ -235,9 +235,15 @@ fn clicking_the_selected_task_again_stops_tracking_and_hides_the_rate() {
         click(&mut rt, key);
     }
     assert!(rt.presented("selected-task-rate").is_none());
-    assert!(rt.state.today.is_timer_running());
+    assert!(!rt.state.today.is_timer_running());
+    assert!(rt.presented("app-toast").is_some());
     assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
     assert_eq!(rt.state.today.running_task(), None);
+    for key in ["projects", "task-1", "today", "timeline-play"] {
+        click(&mut rt, key);
+    }
+    assert!(rt.presented("app-toast").is_none());
+    assert_eq!(rt.state.today.running_task(), Some(TaskId(1)));
 }
 
 #[test]

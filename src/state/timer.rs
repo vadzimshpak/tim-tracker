@@ -4,6 +4,10 @@ use crate::viewmodel::today::{ClockReading, TimerError};
 
 impl State {
     pub(crate) fn toggle_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
+        if !self.today.is_timer_running() && self.selection.task.is_none() {
+            self.notice = Some(Notice::TaskRequired);
+            return Ok(());
+        }
         let result = self
             .today
             .toggle_timer(self.storage.as_mut(), self.selection.task, now);
@@ -55,6 +59,9 @@ impl State {
             self.selection.task = None;
         } else {
             self.selection.task = Some(id);
+            if matches!(self.notice, Some(Notice::TaskRequired)) {
+                self.notice = None;
+            }
         }
         self.refresh();
         Ok(())

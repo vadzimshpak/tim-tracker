@@ -96,6 +96,7 @@ fn clock_and_stop_leave_the_viewed_day_unchanged() {
     let mut state = State::on_page(Page::Today);
     let mut now = ClockReading::now();
     now.wall -= Duration::seconds(3);
+    state.select_test_task();
     state.toggle_timer(now).unwrap();
     let past = state.settings().day(now.wall.to_utc()).unwrap().date - Duration::days(2);
     state.show_day(past);
@@ -125,6 +126,7 @@ fn calendar_marks_tasks_without_periods_and_disables_future_days() {
     store.complete_task(t, at.with_timezone(&Local)).unwrap();
     let mut clock = ClockReading::now();
     clock.wall = (at + Duration::days(1)).with_timezone(&Local);
+    state.selection.task = Some(store.create_task(p, "Active").unwrap());
     state.toggle_timer(clock).unwrap();
     state.show_day(at.date_naive() - Duration::days(1));
     let mut rt = runtime(state);

@@ -33,6 +33,7 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
     use rune::{Env, Runtime};
 
     let mut state = State::on_page(Page::Today);
+    state.select_test_task();
     let start = crate::core::calendar::start_of_day(chrono::Local::now().date_naive()).unwrap();
     for i in 0..12 {
         let at = start + chrono::Duration::seconds(i);
@@ -69,7 +70,8 @@ fn starting_timer_reveals_the_new_period_in_a_long_list() {
 fn timer_records_a_period_and_locks_timeline_until_stop() {
     use rune::{Env, Runtime, WheelEvent};
 
-    let state = State::on_page(Page::Today);
+    let mut state = State::on_page(Page::Today);
+    state.select_test_task();
     let mut rt = Runtime::new(
         state,
         crate::view::mainview::view,
@@ -90,8 +92,7 @@ fn timer_records_a_period_and_locks_timeline_until_stop() {
     let active_day = rt.state.test_storage().today().unwrap().unwrap();
     let active = &active_day.work_times()[0];
     assert!(active.is_running());
-    assert_eq!(active.task_id(), None);
-    assert!(rt.state.test_storage().workspaces().unwrap().is_empty());
+    assert_eq!(active.task_id(), rt.state.selection.task);
     let selected = rt.state.today.timeline.selected_minute();
     let wheel = WheelEvent::new(0., 48.)
         .at(left + width / 2., top + 60.)
@@ -124,6 +125,7 @@ fn returning_to_today_preserves_timer_and_timeline() {
     use rune::{Env, Runtime};
 
     let mut state = State::on_page(Page::Today);
+    state.select_test_task();
     state.today.timeline.scroll(2.0);
     state.today.timeline.zoom(2.0);
     let mut rt = Runtime::new(
@@ -148,6 +150,40 @@ fn returning_to_today_preserves_timer_and_timeline() {
 }
 
 #[test]
+fn play_and_space_require_a_selected_task() {
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    for keyboard in [false, true] {
+        let mut rt = Runtime::new(
+            State::on_page(Page::Today),
+            crate::view::mainview::view,
+            (1000., 600.),
+            Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        rt.frame(0.1);
+        if keyboard {
+            rt.key(KeyEvent {
+                key: Key::Text(" ".into()),
+                mods: Mods::NONE,
+            });
+        } else {
+            rt.click("timeline-play");
+        }
+        rt.frame(0.2);
+        assert!(rt.presented("app-toast").is_some());
+        assert!(!rt.state.today.is_timer_running());
+        assert!(
+            rt.state
+                .test_storage()
+                .active_work_time()
+                .unwrap()
+                .is_none()
+        );
+        assert!(rt.state.test_storage().today().unwrap().is_none());
+    }
+}
+
+#[test]
 fn space_toggles_once_per_press_on_today() {
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
@@ -168,6 +204,7 @@ fn space_toggles_once_per_press_on_today() {
 
     rt.update(|state, tx| {
         state.navigation.page = Page::Today;
+        state.select_test_task();
         tx.instant();
     });
     rt.frame(0.2);
@@ -271,6 +308,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
 
 fn start_with_storage(storage: crate::storage::memory::MemoryStorage) -> rune::Runtime<State> {
     let mut state = State::unloaded(Box::new(storage));
+    state.select_test_task();
     state.navigation.page = Page::Today;
     let mut rt = rune::Runtime::new(
         state,
