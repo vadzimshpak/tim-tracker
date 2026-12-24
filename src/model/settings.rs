@@ -11,6 +11,7 @@ pub enum CurrencyDisplay {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub currency_display: CurrencyDisplay,
     pub timezone: Tz,
     pub previous_day: Option<DaySpan>,
 }
@@ -22,6 +23,7 @@ impl Default for Settings {
             .and_then(|name| name.parse().ok())
             .unwrap_or(chrono_tz::UTC);
         Self {
+            currency_display: CurrencyDisplay::Separate,
             timezone,
             previous_day: None,
         }

@@ -14,6 +14,7 @@ pub(super) fn load(db: &mut Connection) -> StorageResult<Settings> {
     let settings = if let Some(name) = name {
         Settings {
             previous_day: load_previous_day(&tx)?,
+            currency_display: super::exchange::load_display(&tx)?,
             timezone: name
                 .parse()
                 .map_err(|_| StorageError::Database(format!("Unknown saved timezone: {name}")))?,

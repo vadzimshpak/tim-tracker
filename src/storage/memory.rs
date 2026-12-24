@@ -1,4 +1,5 @@
 use super::title::validated_title;
+use crate::core::exchange::ExchangeRates;
 use crate::core::storage::{
     Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord, WorkTimeScope,
 };
@@ -9,10 +10,12 @@ use crate::model::{
 use chrono::NaiveDate;
 use chrono::{DateTime, Local};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct MemoryStorage {
     settings: crate::model::Settings,
+    rates: Option<Arc<ExchangeRates>>,
     fail_entries_once: std::cell::Cell<bool>,
     fail_stop_once: bool,
     last_workspace: i64,
@@ -98,6 +101,23 @@ impl MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
+    fn set_currency_display(
+        &mut self,
+        display: crate::model::CurrencyDisplay,
+    ) -> StorageResult<()> {
+        self.settings.currency_display = display;
+        Ok(())
+    }
+
+    fn exchange_rates(&self) -> Option<&Arc<ExchangeRates>> {
+        self.rates.as_ref()
+    }
+
+    fn save_exchange_rates(&mut self, rates: ExchangeRates) -> StorageResult<()> {
+        self.rates = Some(Arc::new(rates));
+        Ok(())
+    }
+
     fn change_timezone(
         &mut self,
         zone: chrono_tz::Tz,

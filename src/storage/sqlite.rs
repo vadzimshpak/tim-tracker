@@ -1,5 +1,8 @@
+use crate::core::exchange::ExchangeRates;
+use std::sync::Arc;
 mod backend;
 mod catalog;
+mod exchange;
 mod migrations;
 mod path;
 mod periods;
@@ -16,6 +19,7 @@ pub struct SqliteStorage {
     db: Connection,
     pub(crate) recovered_timer: bool,
     settings: crate::model::Settings,
+    rates: Option<Arc<ExchangeRates>>,
 }
 
 impl From<rusqlite::Error> for StorageError {
@@ -39,7 +43,9 @@ impl SqliteStorage {
         migrations::apply(&mut db)?;
         let settings = settings::load(&mut db)?;
         let recovered_timer = periods::recover(&mut db)?;
+        let rates = exchange::load(&db)?.map(Arc::new);
         Ok(Self {
+            rates,
             db,
             recovered_timer,
             settings,

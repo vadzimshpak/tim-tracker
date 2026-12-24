@@ -1,3 +1,5 @@
+use crate::core::exchange::ExchangeRates;
+use std::sync::Arc;
 mod filter;
 pub use filter::{WorkTimeFilter, WorkTimeScope};
 
@@ -82,6 +84,11 @@ impl std::fmt::Display for StorageError {
 pub trait Storage {
     fn settings(&self) -> crate::model::Settings;
 
+    fn set_currency_display(&mut self, display: crate::model::CurrencyDisplay)
+    -> StorageResult<()>;
+    fn exchange_rates(&self) -> Option<&Arc<ExchangeRates>>;
+    fn save_exchange_rates(&mut self, rates: ExchangeRates) -> StorageResult<()>;
+
     fn change_timezone(
         &mut self,
         zone: chrono_tz::Tz,
@@ -107,6 +114,7 @@ pub trait Storage {
         Ok(crate::model::Settings {
             timezone: zone,
             previous_day: defer.then_some(today),
+            ..settings
         })
     }
 

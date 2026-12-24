@@ -32,6 +32,26 @@ impl Drop for TestDirectory {
 }
 
 #[test]
+fn currency_preferences_and_rates_survive_timezone_changes_and_restart() {
+    use crate::model::{Currency, CurrencyDisplay};
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    assert_eq!(store.settings().currency_display, CurrencyDisplay::Separate);
+    let mode = CurrencyDisplay::Unified(Currency::Pln);
+    store.set_currency_display(mode).unwrap();
+    let rates = crate::core::exchange::sample_rates();
+    let at = rates.fetched_at;
+    store.save_exchange_rates(rates).unwrap();
+    store.change_timezone(chrono_tz::Asia::Tokyo, at).unwrap();
+    drop(store);
+    let store = dir.open();
+    assert_eq!(store.settings().currency_display, mode);
+    let rates = store.exchange_rates().unwrap();
+    assert_eq!(rates.fetched_at, at);
+    assert_eq!(rates.quote(Currency::Pln), rust_decimal::Decimal::from(4));
+}
+
+#[test]
 fn reopening_preserves_archive_and_work_history() {
     let dir = TestDirectory::new();
     let mut store = dir.open();

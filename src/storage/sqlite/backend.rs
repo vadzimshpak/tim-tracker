@@ -1,4 +1,5 @@
 use super::{SqliteStorage, catalog, periods, query};
+use crate::core::exchange::ExchangeRates;
 use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord};
 use crate::model::{
     ItemId, ParamOverride, Project, ProjectId, Task, TaskId, WorkDay, WorkTime, WorkTimeId,
@@ -6,8 +7,28 @@ use crate::model::{
 };
 use chrono::{DateTime, Local, NaiveDate};
 use rusqlite::OptionalExtension;
+use std::sync::Arc;
 
 impl Storage for SqliteStorage {
+    fn set_currency_display(
+        &mut self,
+        display: crate::model::CurrencyDisplay,
+    ) -> StorageResult<()> {
+        super::exchange::save_display(&self.db, display)?;
+        self.settings.currency_display = display;
+        Ok(())
+    }
+
+    fn exchange_rates(&self) -> Option<&Arc<ExchangeRates>> {
+        self.rates.as_ref()
+    }
+
+    fn save_exchange_rates(&mut self, rates: ExchangeRates) -> StorageResult<()> {
+        super::exchange::save(&mut self.db, &rates)?;
+        self.rates = Some(Arc::new(rates));
+        Ok(())
+    }
+
     fn change_timezone(
         &mut self,
         zone: chrono_tz::Tz,
