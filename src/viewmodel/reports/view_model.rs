@@ -12,12 +12,15 @@ pub struct ReportsViewModel {
     pub choices: Vec<(String, WorkTimeScope)>,
     pub scope: Option<WorkTimeScope>,
     pub menu: bool,
+    pub chart_currency: Option<crate::model::Currency>,
+    pub chart_menu: bool,
     pub data: LoadState<Option<Arc<ReportData>>>,
 }
 
 impl ReportsViewModel {
     pub fn refresh(&mut self, storage: &dyn Storage, now: DateTime<Utc>) {
         self.menu = false;
+        self.chart_menu = false;
         self.data = self
             .load(storage, now)
             .map(|data| Some(Arc::new(data)))

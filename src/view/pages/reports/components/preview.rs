@@ -4,7 +4,12 @@ use crate::view::components::{hourly_rate, tweaks::ElTweaks};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 use rune_kit::Kit;
 
-pub(crate) fn overview(data: &ReportData, k: &Kit) -> El {
+pub(crate) fn overview(
+    vm: &crate::viewmodel::reports::ReportsViewModel,
+    data: &ReportData,
+    k: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
     col()
         .key("report-overview")
         .w_full()
@@ -37,7 +42,7 @@ pub(crate) fn overview(data: &ReportData, k: &Kit) -> El {
                 .wrap()
         }))
         .child(metrics(data, k))
-        .children(crate::reports::format::charts(data).map(|(title, bars)| chart(title, bars, k)))
+        .children(selected_chart(vm, data, k, overlays))
 }
 
 pub(crate) fn task_list(rows: &[ReportRow], k: &Kit) -> El {
@@ -69,7 +74,12 @@ fn metrics(data: &ReportData, k: &Kit) -> El {
         col()
             .gap(5.)
             .child(text(label).font(k.ty.small).color(k.c.text_muted))
-            .child(text(value).font(TextStyle::new(18., 600.)).color(color))
+            .child(
+                text(value)
+                    .font(TextStyle::new(18., 600.))
+                    .color(color)
+                    .wrap(),
+            )
     };
     row()
         .key("report-summary")
@@ -146,7 +156,41 @@ fn task(entry: &ReportRow, k: &Kit) -> El {
         )
 }
 
-fn chart(title: String, bars: Vec<f64>, k: &Kit) -> El {
+fn selected_chart(
+    vm: &crate::viewmodel::reports::ReportsViewModel,
+    data: &ReportData,
+    k: &Kit,
+    overlays: &mut Vec<El>,
+) -> Option<El> {
+    use crate::{model::Currency, state::State};
+    let charts: Vec<_> = crate::reports::format::charts(data).collect();
+    let codes: Vec<_> = charts
+        .iter()
+        .map(|(currency, _, _)| currency.code())
+        .collect();
+    let selected = charts
+        .iter()
+        .position(|(c, _, _)| Some(*c) == vm.chart_currency)
+        .unwrap_or_default();
+    let (currency, title, bars) = charts.into_iter().nth(selected)?;
+    let picker = (codes.len() > 1).then(|| {
+        rune_kit::Select::new("report-currency", &codes)
+            .label("Daily earnings currency")
+            .current(Some(currency.code()))
+            .open(vm.chart_menu)
+            .on_toggle(|s: &mut State| s.reports.chart_menu = !s.reports.chart_menu)
+            .on_close(|s: &mut State| s.reports.chart_menu = false)
+            .on_choose(|s: &mut State, value, tx| {
+                s.reports.chart_currency = Currency::from_code(value);
+                s.reports.chart_menu = false;
+                tx.instant();
+            })
+            .build(k, overlays)
+    });
+    Some(chart(title, bars, picker, k))
+}
+
+fn chart(title: String, bars: Vec<f64>, picker: Option<El>, k: &Kit) -> El {
     let bars = bars.into_iter().enumerate().map(|(index, height)| {
         let color = hourly_rate::color();
         col()
@@ -168,9 +212,16 @@ fn chart(title: String, bars: Vec<f64>, k: &Kit) -> El {
         .w_full()
         .gap(6.)
         .child(
-            text(format!("Daily earnings   {title}"))
-                .font(k.ty.small)
-                .color(k.c.text_muted),
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    text(format!("Daily earnings   {title}"))
+                        .font(k.ty.small)
+                        .color(k.c.text_muted),
+                )
+                .children(picker),
         )
         .child(row().w_full().gap(3.).children(bars))
 }

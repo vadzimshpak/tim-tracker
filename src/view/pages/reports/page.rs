@@ -20,7 +20,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         LoadState::Ready(None) => page,
         LoadState::Ready(Some(report)) => page
             .child(components::filters(s, report, k, overlays))
-            .child(components::overview(report, k))
+            .child(components::overview(&s.reports, report, k, overlays))
             .child(components::task_list(&report.rows, k)),
     }
 }

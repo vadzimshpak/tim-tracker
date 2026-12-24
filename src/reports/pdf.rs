@@ -49,7 +49,7 @@ fn inputs(data: &ReportData) -> Dict {
         .collect();
     fields.insert("rows".into(), rows.into_value());
     let charts: Vec<_> = super::format::charts(data)
-        .map(|(label, bars)| {
+        .map(|(_, label, bars)| {
             let mut chart = Dict::new();
             chart.insert("label".into(), label.into_value());
             chart.insert("bars".into(), bars.into_value());

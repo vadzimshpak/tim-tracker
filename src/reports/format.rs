@@ -21,7 +21,7 @@ pub fn earnings(summary: &WorkSummary) -> String {
 
 pub fn charts(
     data: &crate::model::report::ReportData,
-) -> impl Iterator<Item = (String, Vec<f64>)> + '_ {
+) -> impl Iterator<Item = (crate::model::Currency, String, Vec<f64>)> + '_ {
     data.summary.currencies().filter_map(|currency| {
         let amounts: Vec<_> = data.daily.iter().map(|d| d.amount(currency)).collect();
         let peak = amounts.iter().max().copied()?;
@@ -33,6 +33,7 @@ pub fn charts(
             .map(|amount| f64::try_from(amount / peak).unwrap_or_default())
             .collect();
         Some((
+            currency,
             format!("{}  \u{b7}  peak {peak:.2}", currency.code()),
             heights,
         ))

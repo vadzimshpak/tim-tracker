@@ -43,6 +43,54 @@ fn scrolling_report_tasks_keeps_overview_fixed() {
 }
 
 #[test]
+fn seven_currencies_share_one_chart_and_leave_room_for_tasks() {
+    use crate::model::{Currency, ItemId, ParamOverride, WorkspaceParams};
+    let mut state = State::default();
+    state.select_test_task();
+    let store = state.test_storage_mut();
+    let day = store.settings().day(chrono::Utc::now()).unwrap();
+    for (i, curr) in Currency::ALL.into_iter().enumerate() {
+        let at = (day.start + chrono::Duration::minutes(i as i64)).with_timezone(&chrono::Local);
+        let task = store
+            .create_task(crate::model::ProjectId(1), &format!("Task {i}"))
+            .unwrap();
+        store
+            .set_params(
+                ItemId::Task(task),
+                ParamOverride::Custom(WorkspaceParams::parse_rate("60", curr).unwrap()),
+            )
+            .unwrap();
+        let id = store.start_work_time(Some(task), at).unwrap();
+        store
+            .finish_work_time(id, at + chrono::Duration::minutes(1))
+            .unwrap();
+    }
+    let mut rt = Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1000., 600.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    for (index, key) in ["reports", "report-currency-trigger", "option1"]
+        .into_iter()
+        .enumerate()
+    {
+        rt.click(key);
+        rt.frame(index as f64 + 0.5);
+        rt.settle_all();
+        rt.frame(index as f64 + 0.6);
+    }
+    assert_eq!(rt.state.reports.chart_currency, Some(Currency::Eur));
+    let [_, top, _, height] = rt.presented("report-tasks").unwrap().0;
+    assert!(top + height <= 600. && height >= 95., "{top} {height}");
+    let LoadState::Ready(Some(report)) = &rt.state.reports.data else {
+        panic!()
+    };
+    assert_eq!(crate::reports::format::charts(report).count(), 7);
+}
+
+#[test]
 fn reports_filter_projects_and_navigate_months() {
     let mut state = State::default();
     state.select_test_task();
