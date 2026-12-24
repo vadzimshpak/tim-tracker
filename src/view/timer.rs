@@ -8,7 +8,8 @@ const TIMER_WAKE: WakeKey = WakeKey::new(1);
 const MIDNIGHT_WAKE: WakeKey = WakeKey::new(2);
 
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
-    poll_at(s, ClockReading::now(), tx)
+    let exported = s.poll_export(tx);
+    poll_at(s, ClockReading::now(), tx) || exported
 }
 
 fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
@@ -21,12 +22,15 @@ fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
         let next = day.end;
         tx.wake_at_unix_key(MIDNIGHT_WAKE, next.timestamp_millis());
     }
-    let tracks_time = matches!(s.navigation.page, Page::Today | Page::Dashboard);
+    let tracks_time = matches!(
+        s.navigation.page,
+        Page::Today | Page::Dashboard | Page::Reports
+    );
     let midnight_redraw = date_changed && (tracks_time || s.navigation.page == Page::Settings);
     let Some(last) = s.today.last_tick() else {
         if date_changed
             && tracks_time
-            && (s.navigation.page == Page::Today || s.dashboard.loaded_day != Some(day.date))
+            && (s.navigation.page != Page::Dashboard || s.dashboard.loaded_day != Some(day.date))
         {
             s.refresh_at(now.wall);
         }

@@ -1,7 +1,7 @@
 use chrono::Duration;
 use rust_decimal::{Decimal, RoundingStrategy};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency {
     Usd,
     Eur,

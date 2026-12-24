@@ -2,6 +2,7 @@ mod item;
 mod money;
 mod params;
 mod project;
+pub mod report;
 mod settings;
 mod task;
 mod workday;

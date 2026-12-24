@@ -13,7 +13,7 @@ pub fn render(s: &State, k: &rune_kit::Kit, overlays: &mut Vec<El>) -> El {
         Page::Dashboard => dashboard::render(s, k, overlays).key("page-dashboard"),
         Page::Today => today::render(&s.today, k, overlays).key("page-today"),
         Page::Projects => projects::render(s, k, overlays).key("page-projects"),
-        Page::Reports => reports::render().key("page-reports"),
+        Page::Reports => reports::render(s, k, overlays).key("page-reports"),
         Page::Settings => settings::render(s, k, overlays).key("page-settings"),
     }
 }

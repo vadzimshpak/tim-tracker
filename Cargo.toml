@@ -15,6 +15,12 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6f3199d2658d2a831
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust_decimal = { version = "1.43", default-features = false }
 
+rfd = "0.18"
+typst = "0.15"
+typst-as-lib = "0.18"
+typst-assets = { version = "0.15", features = ["fonts"] }
+typst-pdf = "0.15"
+
 [profile.rune-hot]
 inherits = "dev"
 debug = 0

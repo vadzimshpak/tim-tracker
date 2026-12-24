@@ -2,6 +2,7 @@ mod editors;
 mod navigation;
 mod projects;
 pub(crate) mod rate;
+mod reports;
 mod selection;
 mod timer;
 
@@ -23,6 +24,8 @@ pub struct State {
     pub(crate) timezone_picker: rune_kit::ComboboxState,
     pub(crate) dashboard: crate::viewmodel::dashboard::DashboardViewModel,
     pub(crate) projects: ProjectsViewModel,
+    pub(crate) reports: crate::viewmodel::reports::ReportsViewModel,
+    pub(crate) export: Option<reports::Export>,
     pub(crate) today: TodayViewModel,
     storage: Box<dyn Storage>,
 }
@@ -95,6 +98,7 @@ impl State {
         let storage = self.storage.as_ref();
         match self.navigation.page {
             Page::Dashboard => self.dashboard.refresh(storage, now.to_utc()),
+            Page::Reports => self.reports.refresh(storage, now.to_utc()),
             Page::Projects => self.projects.refresh(storage),
             Page::Today => self.today.refresh_entries(storage, now),
             _ => {}
@@ -120,6 +124,8 @@ impl State {
             editors: ProjectEditors::default(),
             dashboard: Default::default(),
             projects: ProjectsViewModel::default(),
+            reports: Default::default(),
+            export: None,
             today: TodayViewModel::default(),
             storage,
         }
