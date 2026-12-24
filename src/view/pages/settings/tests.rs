@@ -65,20 +65,28 @@ fn choose_unified_currency_and_return_to_separate() {
     choose(&mut rt, "currency-mode-trigger", "option1");
     assert_eq!(
         rt.state.settings().currency_display,
-        CurrencyDisplay::Unified(Currency::Usd)
+        CurrencyDisplay::unified(Currency::Usd)
     );
     choose(&mut rt, "currency-base-trigger", "option1");
     assert_eq!(
         rt.state.settings().currency_display,
-        CurrencyDisplay::Unified(Currency::Eur)
+        CurrencyDisplay::unified(Currency::Eur)
     );
     assert!(rt.presented("fx-USD").is_some());
     choose(&mut rt, "currency-mode-trigger", "option0");
     assert_eq!(
         rt.state.settings().currency_display,
-        CurrencyDisplay::Separate
+        CurrencyDisplay {
+            unified: false,
+            base: Currency::Eur
+        }
     );
     assert!(rt.presented("exchange-rates").is_none());
+    choose(&mut rt, "currency-mode-trigger", "option1");
+    assert_eq!(
+        rt.state.settings().currency_display.target(),
+        Some(Currency::Eur)
+    );
 }
 
 #[test]

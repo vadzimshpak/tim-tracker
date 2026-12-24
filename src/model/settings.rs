@@ -2,11 +2,31 @@ use crate::core::calendar::DaySpan;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum CurrencyDisplay {
-    #[default]
-    Separate,
-    Unified(super::Currency),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CurrencyDisplay {
+    pub unified: bool,
+    pub base: super::Currency,
+}
+
+impl CurrencyDisplay {
+    pub fn unified(base: super::Currency) -> Self {
+        Self {
+            unified: true,
+            base,
+        }
+    }
+    pub fn target(self) -> Option<super::Currency> {
+        self.unified.then_some(self.base)
+    }
+}
+
+impl Default for CurrencyDisplay {
+    fn default() -> Self {
+        Self {
+            unified: false,
+            base: super::Currency::Usd,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +43,7 @@ impl Default for Settings {
             .and_then(|name| name.parse().ok())
             .unwrap_or(chrono_tz::UTC);
         Self {
-            currency_display: CurrencyDisplay::Separate,
+            currency_display: CurrencyDisplay::default(),
             timezone,
             previous_day: None,
         }

@@ -16,20 +16,34 @@ fn put(db: &Connection, key: &str, value: &str) -> StorageResult<()> {
     Ok(())
 }
 pub(super) fn load_display(db: &Connection) -> StorageResult<CurrencyDisplay> {
-    Ok(get(db, "currency_display")?
+    let saved = get(db, "currency_display")?;
+    // Older databases stored the active currency code in the mode field.
+    let legacy = saved.as_deref().and_then(Currency::from_code);
+    let base = get(db, "base_currency")?
         .as_deref()
         .and_then(Currency::from_code)
-        .map_or(CurrencyDisplay::Separate, CurrencyDisplay::Unified))
+        .or(legacy)
+        .unwrap_or(Currency::Usd);
+    Ok(CurrencyDisplay {
+        unified: legacy.is_some() || saved.as_deref() == Some("unified"),
+        base,
+    })
 }
-pub(super) fn save_display(db: &Connection, display: CurrencyDisplay) -> StorageResult<()> {
+
+pub(super) fn save_display(db: &mut Connection, display: CurrencyDisplay) -> StorageResult<()> {
+    let tx = db.transaction()?;
     put(
-        db,
+        &tx,
         "currency_display",
-        match display {
-            CurrencyDisplay::Separate => "separate",
-            CurrencyDisplay::Unified(currency) => currency.code(),
+        if display.unified {
+            "unified"
+        } else {
+            "separate"
         },
-    )
+    )?;
+    put(&tx, "base_currency", display.base.code())?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub(super) fn load(db: &Connection) -> StorageResult<Option<ExchangeRates>> {

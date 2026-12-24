@@ -14,7 +14,7 @@ impl Storage for SqliteStorage {
         &mut self,
         display: crate::model::CurrencyDisplay,
     ) -> StorageResult<()> {
-        super::exchange::save_display(&self.db, display)?;
+        super::exchange::save_display(&mut self.db, display)?;
         self.settings.currency_display = display;
         Ok(())
     }

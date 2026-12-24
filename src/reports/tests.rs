@@ -53,7 +53,7 @@ fn report_groups_periods_by_historical_rate_and_sums_rounded_amounts() {
         .save_exchange_rates(crate::core::exchange::sample_rates())
         .unwrap();
     store
-        .set_currency_display(crate::model::CurrencyDisplay::Unified(Currency::Pln))
+        .set_currency_display(crate::model::CurrencyDisplay::unified(Currency::Pln))
         .unwrap();
     let unified = build(
         &store,

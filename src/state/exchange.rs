@@ -1,5 +1,6 @@
 use super::State;
 use crate::core::exchange::ExchangeRates;
+#[cfg(test)]
 use crate::model::CurrencyDisplay;
 use crate::services::exchange::{ExchangeRateProvider, Frankfurter};
 use crate::view::navigation::Page;
@@ -27,8 +28,7 @@ impl RateUpdate {
 
 impl State {
     pub(crate) fn request_rates(&mut self, tx: &mut Tx) {
-        if self.exchange.running() || self.settings().currency_display == CurrencyDisplay::Separate
-        {
+        if self.exchange.running() || !self.settings().currency_display.unified {
             return;
         }
         self.exchange.error = None;
@@ -58,7 +58,7 @@ impl State {
             self.finish_rates(result, tx);
             return true;
         }
-        if self.settings().currency_display == CurrencyDisplay::Separate {
+        if !self.settings().currency_display.unified {
             if self.exchange.scheduled.take().is_some() {
                 tx.cancel_wake(RATES_WAKE);
             }
@@ -108,7 +108,7 @@ fn failed_refresh_keeps_cached_rates_and_schedules_retry() {
     use crate::{core::exchange::sample_rates, model::Currency};
     use rune::{Env, Runtime, el};
     let mut state = State::default();
-    state.set_currency_display(CurrencyDisplay::Unified(Currency::Pln));
+    state.set_currency_display(CurrencyDisplay::unified(Currency::Pln));
     let mut rt = Runtime::new(state, |_, _| el(), (600., 400.), Env::new(true, 1.));
     rt.update(|s, tx| {
         s.finish_rates(Ok(sample_rates()), tx);
@@ -121,7 +121,10 @@ fn failed_refresh_keeps_cached_rates_and_schedules_retry() {
         assert!(s.exchange.scheduled.unwrap() < due);
         assert!(!s.poll_rates(tx));
         assert_eq!(s.exchange.error.as_deref(), Some("Offline"));
-        s.set_currency_display(CurrencyDisplay::Separate);
+        s.set_currency_display(CurrencyDisplay {
+            unified: false,
+            ..s.settings().currency_display
+        });
         assert!(!s.poll_rates(tx));
         assert!(s.exchange.scheduled.is_none());
     });

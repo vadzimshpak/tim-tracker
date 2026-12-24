@@ -36,8 +36,11 @@ fn currency_preferences_and_rates_survive_timezone_changes_and_restart() {
     use crate::model::{Currency, CurrencyDisplay};
     let dir = TestDirectory::new();
     let mut store = dir.open();
-    assert_eq!(store.settings().currency_display, CurrencyDisplay::Separate);
-    let mode = CurrencyDisplay::Unified(Currency::Pln);
+    assert_eq!(
+        store.settings().currency_display,
+        CurrencyDisplay::default()
+    );
+    let mode = CurrencyDisplay::unified(Currency::Pln);
     store.set_currency_display(mode).unwrap();
     let rates = crate::core::exchange::sample_rates();
     let at = rates.fetched_at;
@@ -50,6 +53,31 @@ fn currency_preferences_and_rates_survive_timezone_changes_and_restart() {
     assert_eq!(rates.fetched_at, at);
     assert_eq!(rates.date(Currency::Pln), Some(at.date_naive()));
     assert_eq!(rates.quote(Currency::Pln), rust_decimal::Decimal::from(4));
+}
+
+#[test]
+fn legacy_currency_is_kept_when_restarting_in_separate_mode() {
+    use crate::model::{Currency, CurrencyDisplay};
+    let dir = TestDirectory::new();
+    let store = dir.open();
+    store
+        .db
+        .execute(
+            "INSERT INTO settings(key,value) VALUES ('currency_display','EUR')",
+            [],
+        )
+        .unwrap();
+    drop(store);
+    let mut store = dir.open();
+    let legacy = store.settings().currency_display;
+    assert_eq!(legacy.target(), Some(Currency::Eur));
+    let separate = CurrencyDisplay {
+        unified: false,
+        ..legacy
+    };
+    store.set_currency_display(separate).unwrap();
+    drop(store);
+    assert_eq!(dir.open().settings().currency_display, separate);
 }
 
 #[test]

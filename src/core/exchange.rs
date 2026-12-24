@@ -83,10 +83,7 @@ pub struct Conversion {
 
 impl Conversion {
     pub fn from_storage(storage: &dyn crate::core::storage::Storage) -> Option<Self> {
-        let crate::model::CurrencyDisplay::Unified(target) = storage.settings().currency_display
-        else {
-            return None;
-        };
+        let target = storage.settings().currency_display.target()?;
         Some(Self {
             target,
             rates: storage.exchange_rates()?.clone(),
@@ -94,10 +91,7 @@ impl Conversion {
     }
 
     pub fn note(storage: &dyn crate::core::storage::Storage) -> Option<String> {
-        let crate::model::CurrencyDisplay::Unified(target) = storage.settings().currency_display
-        else {
-            return None;
-        };
+        let target = storage.settings().currency_display.target()?;
         Some(match storage.exchange_rates() {
             Some(rates) => format!(
                 "Converted to {} using Frankfurter rates ({}), retrieved {} UTC",

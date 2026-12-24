@@ -208,7 +208,7 @@ fn unified_dashboard_converts_live_and_finished_periods_without_changing_today()
     store.finish_work_time(id, at - Duration::hours(1)).unwrap();
     store.start_work_time(Some(task), at).unwrap();
     store
-        .set_currency_display(CurrencyDisplay::Unified(Currency::Pln))
+        .set_currency_display(CurrencyDisplay::unified(Currency::Pln))
         .unwrap();
     let mut vm = DashboardViewModel::default();
     vm.refresh(&store, now);

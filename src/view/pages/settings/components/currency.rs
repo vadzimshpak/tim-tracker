@@ -9,18 +9,14 @@ const UNIFIED: &str = "Unified currency";
 
 pub(crate) fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
     let display = s.settings().currency_display;
-    let mode = match display {
-        CurrencyDisplay::Separate => SEPARATE,
-        CurrencyDisplay::Unified(_) => UNIFIED,
-    };
+    let mode = if display.unified { UNIFIED } else { SEPARATE };
     let description = "Applies to Dashboard, Reports and PDF exports. Today and Projects keep the original currencies.";
     let select = picker(s, CurrencyMenu::Mode, &[SEPARATE, UNIFIED], mode)
         .label("Currency display")
         .on_choose(|s: &mut State, value, tx| {
-            let display = match (value, s.settings().currency_display) {
-                (SEPARATE, _) => CurrencyDisplay::Separate,
-                (_, CurrencyDisplay::Separate) => CurrencyDisplay::Unified(Currency::Usd),
-                (_, mode) => mode,
+            let display = CurrencyDisplay {
+                unified: value == UNIFIED,
+                ..s.settings().currency_display
             };
             s.set_currency_display(display);
             tx.instant();
@@ -45,7 +41,7 @@ pub(crate) fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                 .w_full()
                 .wrap(),
         );
-    let CurrencyDisplay::Unified(base) = display else {
+    let Some(base) = display.target() else {
         return card;
     };
     card.child(
@@ -64,7 +60,7 @@ pub(crate) fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         .label("Base currency")
         .on_choose(|s: &mut State, value, tx| {
             if let Some(currency) = Currency::from_code(value) {
-                s.set_currency_display(CurrencyDisplay::Unified(currency));
+                s.set_currency_display(CurrencyDisplay::unified(currency));
             }
             tx.instant();
         })
