@@ -233,6 +233,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
                     summary.duration = duration;
                     summary
                 },
+                true,
             )
         },
         (440., 320.),

@@ -221,14 +221,35 @@ fn plot(
         )
         .children(labels)
         .children(pairs)
-        .child(hover_area(LEFT, right - LEFT, stats.len()))
+        .child(hover_area(LEFT, right - LEFT, stats, vm.grouping))
 }
 
-fn hover_area(left: f32, width: f32, count: usize) -> El {
+fn hover_area(left: f32, width: f32, stats: &[PeriodStats], grouping: Grouping) -> El {
+    let count = stats.len();
+    let step = width / count as f32;
     el().key("dashboard-hover")
         .absolute(left, 0.)
         .size(width, HEIGHT)
         .hit()
+        .children(
+            stats
+                .iter()
+                .enumerate()
+                .filter(|_| grouping == Grouping::Days)
+                .map(|(i, entry)| {
+                    let date = entry.date;
+                    el().key(format!("open-day-{date}"))
+                        .absolute(i as f32 * step, 0.)
+                        .size(step, HEIGHT)
+                        .cursor(rune::Cursor::Pointer)
+                        .role("button")
+                        .label(date.to_string())
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.show_day(date);
+                            tx.instant();
+                        })
+                }),
+        )
         .on_pointer_move_local(move |s: &mut State, event, tx: &mut Tx| {
             let index = ((event.x / width * count as f32) as usize).min(count - 1);
             if s.dashboard.hovered_index != Some(index) {

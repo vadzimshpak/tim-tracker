@@ -45,6 +45,26 @@ impl State {
         state
     }
 
+    pub(crate) fn show_day(&mut self, date: chrono::NaiveDate) {
+        self.navigation.page = Page::Today;
+        self.today.history = Some(date);
+        self.refresh();
+    }
+
+    pub(crate) fn show_calendar(&mut self, date: chrono::NaiveDate) {
+        let now = self.today.last_tick().unwrap_or_else(chrono::Local::now);
+        let Some(day) = self.settings().day(now.to_utc()) else {
+            return;
+        };
+        match crate::viewmodel::today::Calendar::load(self.storage.as_ref(), date, day.date) {
+            Ok(mut calendar) => {
+                calendar.hover = self.today.calendar.as_ref().and_then(|c| c.hover);
+                self.today.calendar = Some(calendar);
+            }
+            Err(error) => self.report_storage_error(&error),
+        }
+    }
+
     pub(crate) fn change_timezone(&mut self, zone: chrono_tz::Tz) {
         if let Err(error) = self.storage.change_timezone(zone, chrono::Utc::now()) {
             self.report_storage_error(&error);

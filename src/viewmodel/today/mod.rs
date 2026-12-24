@@ -1,3 +1,5 @@
+mod calendar;
+pub(crate) use calendar::{Calendar, CalendarHover};
 mod timeline;
 mod timeline_entries;
 mod view_model;

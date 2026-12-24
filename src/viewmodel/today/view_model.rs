@@ -55,16 +55,47 @@ struct Timer {
 pub struct TodayViewModel {
     pub timeline: TimelineViewModel,
     pub entries: LoadState<TimelineEntriesViewModel>,
+    pub history: Option<chrono::NaiveDate>,
+    pub calendar: Option<super::calendar::Calendar>,
     scheduled_day: Option<crate::core::calendar::DaySpan>,
     timer: Option<Timer>,
 }
 
 impl TodayViewModel {
     pub fn refresh_entries(&mut self, storage: &dyn Storage, now: DateTime<Local>) {
-        if let Some(day) = storage.settings().day(now.to_utc()) {
-            self.timeline.set_day(day);
+        self.calendar = None;
+        self.entries = self.load_selected_day(storage, now).into();
+    }
+
+    fn load_selected_day(
+        &mut self,
+        storage: &dyn Storage,
+        now: DateTime<Local>,
+    ) -> crate::core::storage::StorageResult<TimelineEntriesViewModel> {
+        let current = storage
+            .settings()
+            .day(now.to_utc())
+            .ok_or(StorageError::InvalidDay)?;
+        self.history = self.history.filter(|date| *date < current.date);
+        let day = if let Some(date) = self.history {
+            match storage.day(date)? {
+                Some(saved) => saved.span,
+                None => crate::core::calendar::DaySpan::new(date, current.zone)
+                    .ok_or(StorageError::InvalidDay)?,
+            }
+        } else {
+            current
+        };
+        let switched = self.timeline.day.is_none_or(|old| old != day);
+        self.timeline.set_day(day);
+        let entries = TimelineEntriesViewModel::load_day(storage, day.date, now)?;
+        if self.history.is_none() && self.is_timer_running() {
+            self.timeline.select_time(day, now.to_utc());
+        } else if switched && let Some(first) = entries.items.first() {
+            self.timeline
+                .select_time(day, first.start.to_utc().max(day.start));
         }
-        self.entries = TimelineEntriesViewModel::load(storage, now).into();
+        Ok(entries)
     }
 
     pub fn tick_entries(&mut self) {
@@ -106,6 +137,9 @@ impl TodayViewModel {
     ) -> Result<(), TimerError> {
         if self.is_timer_running() {
             return self.stop_timer(storage, clock);
+        }
+        if self.history.is_some() {
+            return Ok(());
         }
         let now = clock.wall;
         let id = storage
@@ -193,7 +227,9 @@ impl TodayViewModel {
             }
             timer.last_tick = now;
         }
-        if let Some(day) = storage.settings().day(now.to_utc()) {
+        if self.history.is_none()
+            && let Some(day) = storage.settings().day(now.to_utc())
+        {
             self.timeline.select_time(day, now.to_utc());
         }
         if changed {

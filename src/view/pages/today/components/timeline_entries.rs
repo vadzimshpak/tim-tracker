@@ -19,7 +19,7 @@ impl TimelineEntries {
         tx.scroll_to_bottom_instant(Self::VIEWPORT);
     }
 
-    pub fn render(entries: &[TimelineEntry], summary: &WorkSummary) -> El {
+    pub fn render(entries: &[TimelineEntry], summary: &WorkSummary, today: bool) -> El {
         col()
             .w_full()
             .h_full()
@@ -27,7 +27,7 @@ impl TimelineEntries {
             .tweak_standard_round()
             .padding(12.0)
             .gap(8.0)
-            .child(Self::render_total(summary))
+            .child(Self::render_total(summary, today))
             .child(el().w_full().h(1.).fill(Color::WHITE.alpha(0.12)))
             .child(Self::render_periods(entries))
     }
@@ -47,7 +47,7 @@ impl TimelineEntries {
         el().w(1.).h(30.).fill(accent.alpha(0.32))
     }
 
-    fn render_total(summary: &WorkSummary) -> El {
+    fn render_total(summary: &WorkSummary, today: bool) -> El {
         let accent = hourly_rate::color();
         let amounts = summary.earnings().iter().copied().map(|amount| {
             TimeDisplay::render(format_amount(amount), accent)
@@ -65,7 +65,7 @@ impl TimelineEntries {
             .fill(accent.alpha(0.08))
             .border_gradient(1., accent.alpha(0.42), accent.alpha(0.14))
             .child(
-                text("Total today")
+                text(if today { "Total today" } else { "Day total" })
                     .grow(1.)
                     .font(TextStyle::new(14., 600.))
                     .color(Color::srgb(0xE8EAED)),

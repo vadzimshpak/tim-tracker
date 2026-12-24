@@ -150,6 +150,11 @@ fn grouping_changes_bars_and_preserves_day_range() {
         rt.click(key);
         rt.frame(0.3);
         assert_eq!(rt.state.dashboard.grouping, group);
+        let crate::viewmodel::LoadState::Ready(stats) = &rt.state.dashboard.data else {
+            panic!()
+        };
+        let target = format!("open-day-{}", stats[0].date);
+        assert_eq!(rt.presented(&target).is_some(), group == Grouping::Days);
         assert_eq!(
             rt.presented("period-chevron").is_some(),
             group == Grouping::Days

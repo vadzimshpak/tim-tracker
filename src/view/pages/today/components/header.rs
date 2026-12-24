@@ -3,8 +3,9 @@ use crate::state::State;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::timer;
 use crate::viewmodel::today::ClockReading;
-use chrono::{Duration, NaiveDate};
-use rune::{Color, El, Icon, Key, Mods, TextStyle, icon, row, text};
+use crate::viewmodel::today::TodayViewModel;
+use chrono::NaiveDate;
+use rune::{Color, El, Icon, Key, Mods, el, icon, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 static PLAY: Icon = Icon {
@@ -22,32 +23,25 @@ static STOP: Icon = Icon {
 pub struct Header;
 
 impl Header {
-    pub fn render(date: NaiveDate, elapsed: Option<Duration>, k: &Kit) -> El {
+    pub fn render(date: NaiveDate, vm: &TodayViewModel, k: &Kit, overlays: &mut Vec<El>) -> El {
+        let elapsed = vm.elapsed();
         row()
             .w_full()
             .items_center()
             .gap(12.0)
-            .child(Self::render_date(date, k))
+            .child(super::calendar::trigger(date, vm, k, overlays))
+            .child(el().grow(1.).key("date-spacer"))
             .children(elapsed.into_iter().map(|duration| {
                 TimeDisplay::duration_cell(duration, k.c.text_base).key("timer-elapsed")
             }))
-            .child(Self::render_timer_button(elapsed.is_some(), k))
+            .child(Self::render_timer_button(
+                elapsed.is_some(),
+                vm.history.is_some() && elapsed.is_none(),
+                k,
+            ))
     }
 
-    fn render_date(date: NaiveDate, k: &Kit) -> El {
-        text(date.format("Today, %B %-d, %Y").to_string())
-            .key("today-date")
-            .font(TextStyle {
-                size: 18.0,
-                line_height: 24.0,
-                ..k.ty.body_medium
-            })
-            .color(k.c.text_base)
-            .grow(1.0)
-            .min_w(0.0)
-    }
-
-    fn render_timer_button(running: bool, k: &Kit) -> El {
+    fn render_timer_button(running: bool, disabled: bool, k: &Kit) -> El {
         let (glyph, label, background) = if running {
             (&STOP, "Stop", Color::srgb(0xD63642))
         } else {
@@ -57,6 +51,7 @@ impl Header {
         IconButton::from_el(Self::render_timer_face(glyph))
             .variant(IconButtonVariant::Ghost)
             .label(label)
+            .disabled(disabled)
             .size_px(40.0, 40.0)
             .on_press(Self::toggle_timer)
             .build(k)
@@ -64,8 +59,10 @@ impl Header {
             .radius(8.0)
             .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
             .key("timeline-play")
-            .on_menu_shortcut(|state, event, tx| {
-                if event.mods != Mods::NONE
+            .opacity(if disabled { 0.35 } else { 1. })
+            .on_menu_shortcut(move |state, event, tx| {
+                if disabled
+                    || event.mods != Mods::NONE
                     || !matches!(&event.key, Key::Text(value) if value == " ")
                 {
                     return false;

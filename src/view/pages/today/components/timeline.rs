@@ -45,7 +45,7 @@ impl Timeline {
     fn handle_wheel(s: &mut State, ev: WheelEvent, tx: &mut Tx) -> bool {
         const POINTS_PER_TICK: f32 = 10.0;
         const ZOOM_FACTOR: f32 = 1.2;
-        if s.today.is_timer_running() {
+        if s.today.history.is_none() && s.today.is_timer_running() {
             return true;
         }
         if ev.cancelled {
@@ -66,7 +66,7 @@ impl Timeline {
     }
 
     fn handle_magnify(s: &mut State, ev: MagnifyEvent, tx: &mut Tx) -> bool {
-        if s.today.is_timer_running() {
+        if s.today.history.is_none() && s.today.is_timer_running() {
             return true;
         }
         if ev.cancelled {

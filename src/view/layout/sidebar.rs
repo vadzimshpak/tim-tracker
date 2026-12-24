@@ -49,6 +49,8 @@ fn render_sidebar_row(s: &State, page: Page, k: &Kit, compact: bool) -> El {
     let selected = s.navigation.page == page;
     let select = move |s: &mut State, tx: &mut Tx| {
         tx.instant();
+        s.today.calendar = None;
+        s.today.history = None;
         s.navigation.page = page;
         s.refresh();
     };

@@ -1,5 +1,5 @@
 use crate::core::statistics::WorkSummary;
-use crate::core::storage::{Storage, StorageError, StorageResult, WorkTimeFilter, WorkTimeRecord};
+use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
 use crate::model::{Money, WorkTime, WorkTimeId};
 use chrono::{DateTime, Duration, Local};
 
@@ -34,19 +34,28 @@ impl TimelineEntriesViewModel {
         }
     }
 
+    #[cfg(test)]
     pub fn load(storage: &dyn Storage, now: DateTime<Local>) -> StorageResult<Self> {
         let today = storage
             .settings()
             .day(now.to_utc())
-            .ok_or(StorageError::InvalidDay)?
+            .ok_or(crate::core::storage::StorageError::InvalidDay)?
             .date;
-        let rows = storage.work_times(WorkTimeFilter::day(today))?;
+        Self::load_day(storage, today, now)
+    }
+
+    pub fn load_day(
+        storage: &dyn Storage,
+        date: chrono::NaiveDate,
+        now: DateTime<Local>,
+    ) -> StorageResult<Self> {
+        let rows = storage.work_times(WorkTimeFilter::day(date))?;
         let mut active = None;
         let mut finished = WorkSummary::default();
         let items = rows
             .into_iter()
             .map(|row| {
-                debug_assert_eq!(row.day, today);
+                debug_assert_eq!(row.day, date);
                 let WorkTimeRecord {
                     period, path, zone, ..
                 } = row;

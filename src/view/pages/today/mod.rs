@@ -1,4 +1,6 @@
 mod components;
+#[cfg(test)]
+mod history_tests;
 mod page;
 #[cfg(test)]
 mod tests;
