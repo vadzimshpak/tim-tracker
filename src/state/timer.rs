@@ -3,6 +3,12 @@ use crate::model::TaskId;
 use crate::viewmodel::today::{ClockReading, TimerError};
 
 impl State {
+    pub(crate) fn active_earnings(
+        &mut self,
+    ) -> Result<Option<crate::model::Money>, crate::core::storage::StorageError> {
+        self.today.active_earnings(self.storage.as_ref())
+    }
+
     pub(crate) fn toggle_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
         if !self.today.is_timer_running() && self.selection.task.is_none() {
             self.notice = Some(Notice::TaskRequired);
@@ -44,7 +50,7 @@ impl State {
         result
     }
 
-    fn stop_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
+    pub(crate) fn stop_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
         let result = self.today.stop_timer(self.storage.as_mut(), now);
         self.handle_timer_result(result)
     }

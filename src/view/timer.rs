@@ -10,7 +10,36 @@ const MIDNIGHT_WAKE: WakeKey = WakeKey::new(2);
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let exported = s.poll_export(tx);
     let rates_changed = s.poll_rates(tx);
-    poll_at(s, ClockReading::now(), tx) || exported || rates_changed
+    let updated = poll_at(s, ClockReading::now(), tx);
+    if let Some(title) = changed_title(s) {
+        tx.set_title(title);
+        return true;
+    }
+    updated || exported || rates_changed
+}
+
+pub(crate) const APP_NAME: &str = "TiM";
+
+fn changed_title(state: &mut State) -> Option<String> {
+    let earnings = match state.active_earnings() {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("Failed to load timer earnings: {error:?}");
+            return None;
+        }
+    };
+    if state.title_earnings == earnings {
+        return None;
+    }
+    state.title_earnings = earnings;
+    Some(match earnings {
+        Some(amount) => format!(
+            "{APP_NAME} · {}{:.2}",
+            amount.currency().symbol(),
+            amount.amount()
+        ),
+        None => APP_NAME.to_owned(),
+    })
 }
 
 fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
@@ -71,6 +100,33 @@ pub(super) fn schedule_next_tick(tx: &mut Tx, now: DateTime<Local>) {
 
 pub(super) fn cancel(tx: &mut Tx) {
     tx.cancel_wake(TIMER_WAKE);
+}
+
+#[test]
+fn title_tracks_only_the_running_period_even_when_viewing_history() {
+    let mut state = State::default();
+    state.select_test_task();
+    let mut clock = ClockReading::now();
+    state
+        .test_storage_mut()
+        .change_timezone(chrono_tz::UTC, clock.wall.to_utc())
+        .unwrap();
+    clock.wall = chrono::DateTime::parse_from_rfc3339("2027-01-01T23:59:42Z")
+        .unwrap()
+        .with_timezone(&Local);
+    assert_eq!(changed_title(&mut state), None);
+    state.toggle_timer(clock).unwrap();
+    assert_eq!(changed_title(&mut state).as_deref(), Some("TiM · $0.00"));
+    state.show_day(clock.wall.to_utc().date_naive() - chrono::Duration::days(1));
+    for (seconds, expected) in [(9, "TiM · $0.05"), (9, "TiM · $0.00"), (18, "TiM · $0.10")] {
+        clock.wall += chrono::Duration::seconds(seconds);
+        clock.monotonic += std::time::Duration::from_secs(seconds as u64);
+        state.follow_clock(clock).unwrap();
+        assert_eq!(changed_title(&mut state).as_deref(), Some(expected));
+        assert_eq!(changed_title(&mut state), None);
+    }
+    state.toggle_timer(clock).unwrap();
+    assert_eq!(changed_title(&mut state).as_deref(), Some("TiM"));
 }
 
 #[test]

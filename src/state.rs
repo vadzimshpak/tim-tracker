@@ -33,6 +33,7 @@ pub struct State {
     pub(crate) reports: crate::viewmodel::reports::ReportsViewModel,
     pub(crate) export: Option<reports::Export>,
     pub(crate) today: TodayViewModel,
+    pub(crate) title_earnings: Option<crate::model::Money>,
     storage: Box<dyn Storage>,
 }
 
@@ -136,6 +137,7 @@ impl State {
             reports: Default::default(),
             export: None,
             today: TodayViewModel::default(),
+            title_earnings: None,
             storage,
         }
     }
