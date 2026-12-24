@@ -4,6 +4,11 @@ use crate::view::{mainview, timer};
 use rune::AppSpec;
 
 pub fn run() -> Result<(), String> {
+    #[cfg(windows)]
+    rune::set_app_icon_resource(1);
+    #[cfg(not(windows))]
+    rune::set_app_icon(include_bytes!(concat!(env!("OUT_DIR"), "/tim.png")).as_slice())?;
+
     let storage = SqliteStorage::open_default()?;
     let recovered = storage.recovered_timer;
     let mut state = State::with_storage(Box::new(storage));

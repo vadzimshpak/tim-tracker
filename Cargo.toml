@@ -24,6 +24,11 @@ typst-pdf = "0.15"
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 serde_json = { version = "1", features = ["arbitrary_precision"] }
 
+[build-dependencies]
+embed-resource = "3"
+ico = "0.5"
+resvg = { version = "0.47", default-features = false }
+
 [profile.rune-hot]
 inherits = "dev"
 debug = 0
