@@ -32,6 +32,63 @@ impl Drop for TestDirectory {
 }
 
 #[test]
+fn clear_database_rolls_back_on_error_and_reopens_as_empty() {
+    use crate::model::{Currency, CurrencyDisplay, Settings};
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let at = Local.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let w = store.create_workspace("Work").unwrap();
+    let p = store.create_project(w, "Project").unwrap();
+    let done = store.create_task(p, "Archived").unwrap();
+    let task = store.create_task(p, "Active").unwrap();
+    let first = store.start_work_time(Some(done), at).unwrap();
+    store
+        .complete_task(done, at + Duration::minutes(1))
+        .unwrap();
+    let active = store
+        .start_work_time(Some(task), at + Duration::minutes(2))
+        .unwrap();
+    store
+        .save_exchange_rates(crate::core::exchange::sample_rates())
+        .unwrap();
+    store
+        .set_currency_display(CurrencyDisplay::unified(Currency::Eur))
+        .unwrap();
+    let settings = store.settings();
+    store
+        .db
+        .execute_batch(
+            "CREATE TRIGGER reject_clear BEFORE DELETE ON settings
+        BEGIN SELECT RAISE(ABORT,'test rollback'); END;",
+        )
+        .unwrap();
+    assert!(store.clear_database().is_err());
+    assert_eq!(store.active_work_time().unwrap().unwrap().id, active);
+    assert_eq!(store.settings(), settings);
+    assert!(store.exchange_rates().is_some());
+    assert!(store.task(done).unwrap().unwrap().is_completed());
+    store.db.execute_batch("DROP TRIGGER reject_clear").unwrap();
+    store.clear_database().unwrap();
+    assert_eq!(store.settings(), Settings::default());
+    assert!(store.exchange_rates().is_none());
+    drop(store);
+    let mut store = dir.open();
+    assert!(!store.recovered_timer);
+    assert!(store.workspaces().unwrap().is_empty());
+    assert!(store.project(p).unwrap().is_none());
+    assert!(store.task(done).unwrap().is_none());
+    assert!(store.task(task).unwrap().is_none());
+    assert!(store.day(at.date_naive()).unwrap().is_none());
+    assert!(store.active_work_time().unwrap().is_none());
+    assert!(store.exchange_rates().is_none());
+    assert_eq!(store.settings(), Settings::default());
+    let workspace = store.create_workspace("New").unwrap();
+    let project = store.create_project(workspace, "New").unwrap();
+    let task = store.create_task(project, "New").unwrap();
+    assert_eq!(store.start_work_time(Some(task), at).unwrap(), first);
+}
+
+#[test]
 fn currency_preferences_and_rates_survive_timezone_changes_and_restart() {
     use crate::model::{Currency, CurrencyDisplay};
     let dir = TestDirectory::new();

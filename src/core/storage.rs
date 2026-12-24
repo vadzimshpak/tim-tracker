@@ -86,6 +86,8 @@ impl std::fmt::Display for StorageError {
     )
 )]
 pub trait Storage {
+    /// Clear all user data atomically, retaining a usable storage schema.
+    fn clear_database(&mut self) -> StorageResult<()>;
     fn settings(&self) -> crate::model::Settings;
 
     fn set_currency_display(&mut self, display: crate::model::CurrencyDisplay)

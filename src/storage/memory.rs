@@ -101,6 +101,11 @@ impl MemoryStorage {
 }
 
 impl Storage for MemoryStorage {
+    fn clear_database(&mut self) -> StorageResult<()> {
+        *self = Self::default();
+        Ok(())
+    }
+
     fn set_currency_display(
         &mut self,
         display: crate::model::CurrencyDisplay,

@@ -41,6 +41,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                 ),
         )
         .child(super::components::currency_settings(s, k, overlays))
+        .child(super::components::clear_database(s, k, overlays))
 }
 
 fn hint(s: &State) -> String {

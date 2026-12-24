@@ -10,6 +10,29 @@ use rusqlite::OptionalExtension;
 use std::sync::Arc;
 
 impl Storage for SqliteStorage {
+    fn clear_database(&mut self) -> StorageResult<()> {
+        let defaults = crate::model::Settings::default();
+        let tx = self.db.transaction()?;
+        tx.execute_batch(
+            "DELETE FROM periods;
+             DELETE FROM workdays;
+             DELETE FROM tasks;
+             DELETE FROM projects;
+             DELETE FROM workspaces;
+             DELETE FROM settings;
+             DELETE FROM sqlite_sequence WHERE name='periods';",
+        )?;
+        tx.execute(
+            "INSERT INTO settings(key,value) VALUES ('timezone',?)",
+            [defaults.timezone.name()],
+        )?;
+        tx.commit()?;
+        self.settings = defaults;
+        self.rates = None;
+        self.recovered_timer = false;
+        Ok(())
+    }
+
     fn set_currency_display(
         &mut self,
         display: crate::model::CurrencyDisplay,

@@ -1,4 +1,5 @@
 pub(crate) mod currency;
+mod database;
 mod editors;
 mod exchange;
 mod navigation;
@@ -24,6 +25,7 @@ pub struct State {
     pub(crate) editors: ProjectEditors,
     pub(crate) navigation: NavigationState,
     pub(crate) exchange: exchange::RateUpdate,
+    pub(crate) confirm_clear_database: bool,
     pub(crate) currency_menu: Option<currency::CurrencyMenu>,
     pub(crate) timezone_picker: rune_kit::ComboboxState,
     pub(crate) dashboard: crate::viewmodel::dashboard::DashboardViewModel,
@@ -125,6 +127,7 @@ impl State {
             notice: None,
             navigation: NavigationState::default(),
             exchange: Default::default(),
+            confirm_clear_database: false,
             currency_menu: None,
             timezone_picker: Default::default(),
             editors: ProjectEditors::default(),

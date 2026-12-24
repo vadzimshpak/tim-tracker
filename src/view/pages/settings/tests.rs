@@ -3,6 +3,66 @@ use crate::view::navigation::Page;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 #[test]
+fn clearing_requires_confirmation_and_cancel_preserves_running_timer() {
+    let mut state = State::on_page(Page::Settings);
+    state.select_test_task();
+    state
+        .toggle_timer(crate::viewmodel::today::ClockReading::now())
+        .unwrap();
+    assert!(!state.clear_database());
+    let mut rt = Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1000., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.frame(0.1);
+    let mut time = 0.1;
+    let mut settle = |rt: &mut Runtime<State>| {
+        time += 0.5;
+        rt.frame(time);
+        rt.settle_all();
+        rt.frame(time + 0.1);
+    };
+    for action in ["cancel", "escape", "confirm"] {
+        rt.click("clear-database-button");
+        settle(&mut rt);
+        assert!(rt.presented("clear-irreversible").is_some());
+        assert!(rt.presented("clear-timer-warning").is_some());
+        assert!(rt.state.today.is_timer_running());
+        assert_eq!(rt.state.test_storage().workspaces().unwrap().len(), 1);
+        match action {
+            "cancel" => {
+                rt.click("clear-database-cancel");
+            }
+            "escape" => {
+                rt.key(KeyEvent {
+                    key: Key::Escape,
+                    mods: Mods::NONE,
+                });
+            }
+            _ => {
+                rt.click("clear-database-confirm");
+            }
+        }
+        settle(&mut rt);
+        assert!(!rt.state.confirm_clear_database);
+    }
+    assert!(!rt.state.today.is_timer_running());
+    assert!(rt.state.selection.task.is_none());
+    assert!(rt.state.test_storage().workspaces().unwrap().is_empty());
+    assert!(
+        rt.state
+            .test_storage()
+            .active_work_time()
+            .unwrap()
+            .is_none()
+    );
+    assert!(rt.presented("app-toast").is_some());
+}
+
+#[test]
 fn search_selects_a_working_zone_and_locks_while_tracking() {
     let mut state = State::on_page(Page::Settings);
     state.select_test_task();
