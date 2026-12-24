@@ -33,6 +33,17 @@ fn open_calendar(rt: &mut Runtime<State>) {
 }
 
 #[test]
+fn long_date_can_extend_beyond_the_calendar_width() {
+    let mut state = State::default();
+    state.show_day(chrono::NaiveDate::from_ymd_opt(2024, 9, 25).unwrap());
+    let mut rt = runtime(state);
+    let [x, _, width, _] = rt.presented("today-date").unwrap().0;
+    let [button, _, _, _] = rt.presented("timeline-play").unwrap().0;
+    assert!(width > 258. && x + width <= button, "date width {width}");
+    open_calendar(&mut rt);
+}
+
+#[test]
 fn daily_chart_opens_history_and_calendar_selects_empty_days() {
     let mut state = State::default();
     let today = state.settings().day(Utc::now()).unwrap();

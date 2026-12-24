@@ -10,7 +10,7 @@ pub(super) fn trigger(date: NaiveDate, vm: &TodayViewModel, k: &Kit, overlays: &
     {
         HoverCard::new("day-menu")
             .anchor_key("today-date")
-            .placement(Placement::BottomStart)
+            .placement(Placement::Bottom)
             .gutter(0.)
             .width(258.)
             .open(true)
@@ -25,7 +25,7 @@ pub(super) fn trigger(date: NaiveDate, vm: &TodayViewModel, k: &Kit, overlays: &
     };
     row()
         .key("today-date")
-        .max_w(258.)
+        .shrink()
         .items_center()
         .min_w(0.)
         .gap(6.)
