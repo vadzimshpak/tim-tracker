@@ -28,6 +28,7 @@ pub enum StorageError {
     EmptyTitle,
     WorkspaceCannotInherit,
     InvalidRate,
+    OlderExchangeRates,
     #[cfg(test)]
     IdExhausted,
     Database(String),
@@ -67,6 +68,9 @@ impl std::fmt::Display for StorageError {
             Self::CompletedTask(_) => "This task is already completed.",
             Self::EmptyTitle => "Enter a name.",
             Self::WorkspaceCannotInherit => "A workspace needs its own rate.",
+            Self::OlderExchangeRates => {
+                "Older exchange rates received. Keeping the last saved rates."
+            }
             Self::InvalidRate => "Enter a nonnegative rate with up to 2 decimal places.",
             #[cfg(test)]
             Self::IdExhausted => "No more identifiers are available.",

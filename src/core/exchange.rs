@@ -1,5 +1,5 @@
 use crate::model::{Currency, Money};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct ExchangeRates {
     pub fetched_at: DateTime<Utc>,
     quotes: BTreeMap<Currency, Decimal>,
+    dates: BTreeMap<Currency, NaiveDate>,
 }
 
 impl ExchangeRates {
@@ -19,7 +20,50 @@ impl ExchangeRates {
         Currency::ALL
             .iter()
             .all(|c| quotes.get(c).is_some_and(|q| bounds.contains(q)))
-            .then_some(Self { fetched_at, quotes })
+            .then_some(Self {
+                fetched_at,
+                quotes,
+                dates: BTreeMap::new(),
+            })
+    }
+
+    pub fn with_dates(mut self, dates: BTreeMap<Currency, NaiveDate>) -> Option<Self> {
+        if Currency::ALL
+            .into_iter()
+            .filter(|c| *c != Currency::Usd)
+            .any(|currency| {
+                dates
+                    .get(&currency)
+                    .is_none_or(|date| *date > self.fetched_at.date_naive())
+            })
+        {
+            return None;
+        }
+        self.dates = dates;
+        Some(self)
+    }
+
+    pub fn date(&self, currency: Currency) -> Option<NaiveDate> {
+        self.dates.get(&currency).copied()
+    }
+
+    pub fn oldest(&self) -> Option<NaiveDate> {
+        self.dates.values().copied().min()
+    }
+
+    pub fn date_label(&self) -> String {
+        match (self.oldest(), self.dates.values().max()) {
+            (Some(start), Some(end)) if start != *end => format!("{start} to {end}"),
+            (Some(day), _) => day.to_string(),
+            _ => "date unknown".into(),
+        }
+    }
+
+    pub fn supersedes(&self, previous: &Self) -> bool {
+        previous
+            .dates
+            .iter()
+            .all(|(currency, date)| self.date(*currency) >= Some(*date))
     }
 
     pub fn quote(&self, currency: Currency) -> Decimal {
@@ -56,8 +100,9 @@ impl Conversion {
         };
         Some(match storage.exchange_rates() {
             Some(rates) => format!(
-                "Converted to {} using Frankfurter rates retrieved {} UTC",
+                "Converted to {} using Frankfurter rates ({}), retrieved {} UTC",
                 target.code(),
+                rates.date_label(),
                 rates.fetched_at.format("%Y-%m-%d %H:%M")
             ),
             None => "Exchange rates unavailable. Showing original currencies.".into(),
@@ -81,7 +126,16 @@ pub(crate) fn sample_rates() -> ExchangeRates {
         .collect::<BTreeMap<_, _>>();
     quotes.insert(Currency::Eur, Decimal::new(8, 1));
     quotes.insert(Currency::Pln, Decimal::from(4));
-    ExchangeRates::new(Utc::now(), quotes).unwrap()
+    let now = Utc::now();
+    let dates = Currency::ALL
+        .into_iter()
+        .filter(|c| *c != Currency::Usd)
+        .map(|c| (c, now.date_naive()))
+        .collect();
+    ExchangeRates::new(now, quotes)
+        .unwrap()
+        .with_dates(dates)
+        .unwrap()
 }
 
 #[cfg(test)]

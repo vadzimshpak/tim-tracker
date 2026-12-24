@@ -48,7 +48,45 @@ fn currency_preferences_and_rates_survive_timezone_changes_and_restart() {
     assert_eq!(store.settings().currency_display, mode);
     let rates = store.exchange_rates().unwrap();
     assert_eq!(rates.fetched_at, at);
+    assert_eq!(rates.date(Currency::Pln), Some(at.date_naive()));
     assert_eq!(rates.quote(Currency::Pln), rust_decimal::Decimal::from(4));
+}
+
+#[test]
+fn older_quote_cannot_replace_the_saved_snapshot() {
+    use crate::{
+        core::{exchange::sample_rates, storage::StorageError},
+        model::Currency,
+    };
+    let dir = TestDirectory::new();
+    let mut store = dir.open();
+    let rates = sample_rates();
+    let at = rates.fetched_at;
+    let dates = Currency::ALL
+        .into_iter()
+        .filter(|c| *c != Currency::Usd)
+        .map(|c| {
+            let day = if c == Currency::Eur {
+                at.date_naive().pred_opt().unwrap()
+            } else {
+                at.date_naive()
+            };
+            (c, day)
+        })
+        .collect();
+    store.save_exchange_rates(rates).unwrap();
+    let older = sample_rates().with_dates(dates).unwrap();
+    assert_eq!(
+        store.save_exchange_rates(older),
+        Err(StorageError::OlderExchangeRates)
+    );
+    drop(store);
+    let store = dir.open();
+    assert_eq!(store.exchange_rates().unwrap().fetched_at, at);
+    assert_eq!(
+        store.exchange_rates().unwrap().date(Currency::Eur),
+        Some(at.date_naive())
+    );
 }
 
 #[test]

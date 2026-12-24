@@ -37,14 +37,24 @@ pub(super) fn load(db: &Connection) -> StorageResult<Option<ExchangeRates>> {
         return Ok(None);
     };
     let mut quotes = BTreeMap::new();
+    let mut dates = BTreeMap::new();
     for currency in Currency::ALL {
         if let Some(rate) = get(db, &format!("fx_{}", currency.code()))?
             .and_then(|v| Decimal::from_str_exact(&v).ok())
         {
             quotes.insert(currency, rate);
+            if let Some(date) =
+                get(db, &format!("fx_date_{}", currency.code()))?.and_then(|v| v.parse().ok())
+            {
+                dates.insert(currency, date);
+            }
         }
     }
-    Ok(ExchangeRates::new(at, quotes))
+    let cached = ExchangeRates::new(at, quotes);
+    if dates.is_empty() {
+        return Ok(cached);
+    }
+    Ok(cached.and_then(|rates| rates.with_dates(dates)))
 }
 
 pub(super) fn save(db: &mut Connection, rates: &ExchangeRates) -> StorageResult<()> {
@@ -56,6 +66,13 @@ pub(super) fn save(db: &mut Connection, rates: &ExchangeRates) -> StorageResult<
             &format!("fx_{}", currency.code()),
             &rates.quote(currency).to_string(),
         )?;
+        if let Some(date) = rates.date(currency) {
+            put(
+                &tx,
+                &format!("fx_date_{}", currency.code()),
+                &date.to_string(),
+            )?;
+        }
     }
     tx.commit()?;
     Ok(())

@@ -71,7 +71,7 @@ impl State {
             }
         } else if let Some(rates) = self.rates() {
             let age = now - rates.fetched_at;
-            if age >= Duration::zero() && age < INTERVAL {
+            if rates.oldest().is_some() && age >= Duration::zero() && age < INTERVAL {
                 self.schedule_rates(rates.fetched_at + INTERVAL, tx);
                 return false;
             }

@@ -139,13 +139,16 @@ fn rates(s: &State, base: Currency, k: &Kit) -> El {
     };
     list = list.child(
         text(format!(
-            "Last updated {}",
+            "Rates ({}) - retrieved {}",
+            rates.date_label(),
             rates
                 .fetched_at
                 .with_timezone(&s.settings().timezone)
                 .format("%b %-d, %Y %H:%M %Z")
         ))
         .key("rates-updated")
+        .w_full()
+        .wrap()
         .font(k.ty.small)
         .color(k.c.text_muted),
     );
@@ -156,6 +159,15 @@ fn rates(s: &State, base: Currency, k: &Kit) -> El {
             .map(|currency| {
                 row()
                     .key(format!("fx-{}", currency.code()))
+                    .help(
+                        [currency, base]
+                            .into_iter()
+                            .filter_map(|c| {
+                                rates.date(c).map(|date| format!("{} {date}", c.code()))
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" / "),
+                    )
                     .w_full()
                     .justify_between()
                     .child(

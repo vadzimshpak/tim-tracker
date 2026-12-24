@@ -114,6 +114,13 @@ impl Storage for MemoryStorage {
     }
 
     fn save_exchange_rates(&mut self, rates: ExchangeRates) -> StorageResult<()> {
+        if self
+            .rates
+            .as_ref()
+            .is_some_and(|last| !rates.supersedes(last))
+        {
+            return Err(StorageError::OlderExchangeRates);
+        }
         self.rates = Some(Arc::new(rates));
         Ok(())
     }

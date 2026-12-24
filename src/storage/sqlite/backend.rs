@@ -24,6 +24,13 @@ impl Storage for SqliteStorage {
     }
 
     fn save_exchange_rates(&mut self, rates: ExchangeRates) -> StorageResult<()> {
+        if self
+            .rates
+            .as_ref()
+            .is_some_and(|last| !rates.supersedes(last))
+        {
+            return Err(StorageError::OlderExchangeRates);
+        }
         super::exchange::save(&mut self.db, &rates)?;
         self.rates = Some(Arc::new(rates));
         Ok(())
