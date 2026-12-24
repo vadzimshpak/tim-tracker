@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>TIM</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-opacity=".18"/>
+      <stop offset="1" stop-opacity=".52"/>
+    </linearGradient>
+    <linearGradient id="highlight" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".55"/>
+      <stop offset="1" stop-color="white" stop-opacity=".1"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="25" fill="#13834f" stroke="url(#rim)" stroke-width="3"/>
+  <rect x="7" y="7" width="114" height="114" rx="20" fill="none" stroke="url(#highlight)" stroke-width="2"/>
+  <path fill="white" d="M34 32H94Q98 32 98 36V46Q98 50 94 50H74V98Q74 102 70 102H58Q54 102 54 98V50H34Q30 50 30 46V36Q30 32 34 32Z"/>
+</svg>
