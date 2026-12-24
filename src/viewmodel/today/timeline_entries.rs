@@ -1,6 +1,6 @@
 use crate::core::statistics::WorkSummary;
 use crate::core::storage::{Storage, StorageResult, WorkTimeFilter, WorkTimeRecord};
-use crate::model::{Money, WorkTime, WorkTimeId};
+use crate::model::{Money, TaskId, WorkTime, WorkTimeId};
 use chrono::{DateTime, Duration, Local};
 
 #[derive(Default)]
@@ -13,6 +13,7 @@ pub struct TimelineEntriesViewModel {
 
 pub struct TimelineEntry {
     pub id: WorkTimeId,
+    pub task_id: Option<TaskId>,
     pub parents: Option<[String; 2]>,
     pub title: String,
     pub start: DateTime<chrono_tz::Tz>,
@@ -68,6 +69,7 @@ impl TimelineEntriesViewModel {
                 };
                 let entry = TimelineEntry {
                     id: period.id,
+                    task_id: period.task_id(),
                     parents,
                     title,
                     start: period.started_at().with_timezone(&zone),

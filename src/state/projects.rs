@@ -1,10 +1,36 @@
 use super::{State, rate::RateDraft};
 use crate::core::storage::StorageError;
-use crate::model::ItemId;
+use crate::model::{ItemId, TaskId};
+use crate::view::navigation::Page;
 use crate::viewmodel::projects::ProjectLevel;
 
 impl State {
+    pub(crate) fn open_task(&mut self, id: TaskId) {
+        let task = match self
+            .storage
+            .task(id)
+            .and_then(|task| task.ok_or(StorageError::MissingTask(id)))
+        {
+            Ok(task) => task,
+            Err(error) => {
+                self.report_storage_error(&error);
+                return;
+            }
+        };
+        self.today.calendar = None;
+        self.today.history = None;
+        self.navigation.page = Page::Projects;
+        self.navigation.linked_task = Some(id);
+        self.projects.level = if task.is_completed() {
+            ProjectLevel::Archive(task.project_id)
+        } else {
+            ProjectLevel::Tasks(task.project_id)
+        };
+        self.refresh();
+    }
+
     pub(crate) fn open_project_level(&mut self, level: ProjectLevel) {
+        self.navigation.linked_task = None;
         self.projects.level = level;
         self.refresh();
     }

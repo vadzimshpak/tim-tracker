@@ -250,6 +250,7 @@ fn long_period_labels_leave_room_for_centered_timers() {
             TimelineEntries::render(
                 &[TimelineEntry {
                     id: crate::model::WorkTimeId(1),
+                    task_id: None,
                     parents: Some(
                         [
                             "Workspace with a very long name",

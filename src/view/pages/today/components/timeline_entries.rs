@@ -1,11 +1,12 @@
 use crate::core::statistics::WorkSummary;
 use crate::model::Money;
+use crate::state::State;
 use crate::view::components::hourly_rate;
 use crate::view::components::time_display::TimeDisplay;
 use crate::view::components::tweaks::ElTweaks;
 use crate::view::theme::period_color;
 use crate::viewmodel::today::TimelineEntry;
-use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
+use rune::{Color, Cursor, El, ScrollSpec, TextStyle, Tx, col, el, row, text};
 
 const TIME_WIDTH: f32 = 148.;
 const AMOUNT_WIDTH: f32 = 108.;
@@ -90,13 +91,27 @@ impl TimelineEntries {
     fn render_row(entry: &TimelineEntry) -> El {
         let accent = period_color(entry.running);
         let opacity = if entry.running { 0.26 } else { 0.18 };
-        el().key(format!("period-{}", entry.id.0))
+        let card = el()
+            .key(format!("period-{}", entry.id.0))
             .w_full()
             .padding(2.0)
             .fill(accent.alpha(opacity))
             .radius(8.0)
             .border_gradient(1.0, Color::BLACK.alpha(0.18), Color::BLACK.alpha(0.52))
-            .child(Self::render_content(entry, accent))
+            .child(Self::render_content(entry, accent));
+        let Some(id) = entry.task_id else {
+            return card;
+        };
+        card.role("button")
+            .cursor(Cursor::Pointer)
+            .hover(accent.alpha(opacity + 0.12))
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                s.open_task(id);
+                tx.instant();
+                if s.navigation.linked_task == Some(id) {
+                    tx.scroll_into_view("linked-task");
+                }
+            })
     }
 
     fn path_line(value: String) -> El {

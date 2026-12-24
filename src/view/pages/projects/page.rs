@@ -97,9 +97,19 @@ fn task_list(s: &State, tasks: &[Task], parent: WorkspaceParams, archived: bool,
             .key("archive-empty")
             .color(k.c.text_muted);
     }
-    let rows = tasks
-        .iter()
-        .map(|task| task_row::render(task, parent, s, k));
+    let rows = tasks.iter().map(|task| {
+        let item = task_row::render(task, parent, s, k);
+        if s.navigation.linked_task == Some(task.id) {
+            el().key("linked-task")
+                .w_full()
+                .radius(10.)
+                .padding(2.)
+                .border(1., k.c.text_accent)
+                .child(item)
+        } else {
+            item
+        }
+    });
     col()
         .w_full()
         .gap(8.)

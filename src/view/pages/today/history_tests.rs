@@ -19,6 +19,81 @@ fn runtime(state: State) -> Runtime<State> {
     rt
 }
 
+#[test]
+fn timeline_link_reveals_exact_task_without_switching_running_timer() {
+    let mut state = State::default();
+    state.select_test_task();
+    let selected = state.selection.task;
+    let now = ClockReading::now();
+    let store = state.test_storage_mut();
+    let workspace = store.create_workspace("Second").unwrap();
+    let project = store.create_project(workspace, "Project").unwrap();
+    for _ in 0..25 {
+        store.create_task(project, "Same name").unwrap();
+    }
+    let task = store.create_task(project, "Same name").unwrap();
+    let at = now.wall - Duration::days(2);
+    let period = store.start_work_time(Some(task), at).unwrap();
+    store
+        .finish_work_time(period, at + Duration::seconds(2))
+        .unwrap();
+    let date = store.settings().day(at.to_utc()).unwrap().date;
+    state.toggle_timer(now).unwrap();
+    state.show_day(date);
+    let mut rt = runtime(state);
+    rt.click(&format!("period-{}", period.0));
+    rt.frame(0.3);
+    rt.settle_all();
+    rt.frame(1.);
+    assert_eq!(rt.state.navigation.page, Page::Projects);
+    assert_eq!(rt.state.selection.task, selected);
+    assert_eq!(rt.state.today.running_task(), selected);
+    let [_, y, _, h] = rt.presented(&format!("task-{}", task.0)).unwrap().0;
+    assert!(y > 0. && y + h <= 650., "task at {y} with height {h}");
+    rt.click(&format!("rename-task-{}", task.0));
+    rt.frame(1.2);
+    assert!(rt.presented("rename-input").is_some());
+}
+
+#[test]
+fn timeline_link_opens_completed_tasks_in_archive_and_ignores_unassigned_time() {
+    let mut state = State::default();
+    state.select_test_task();
+    let task = state.selection.task.unwrap();
+    let store = state.test_storage_mut();
+    let day = store.settings().day(Utc::now()).unwrap();
+    let at = (day.start + Duration::minutes(1)).with_timezone(&Local);
+    let unassigned = store.start_work_time(None, at).unwrap();
+    store
+        .finish_work_time(unassigned, at + Duration::seconds(5))
+        .unwrap();
+    let period = store
+        .start_work_time(Some(task), at + Duration::seconds(10))
+        .unwrap();
+    state
+        .complete_task(
+            task,
+            ClockReading {
+                wall: at + Duration::seconds(20),
+                ..ClockReading::now()
+            },
+        )
+        .unwrap();
+    state.show_day(day.date);
+    let mut rt = runtime(state);
+    rt.click(&format!("period-{}", unassigned.0));
+    rt.frame(0.3);
+    assert_eq!(rt.state.navigation.page, Page::Today);
+    rt.click(&format!("period-{}", period.0));
+    rt.frame(0.5);
+    assert_eq!(rt.state.navigation.page, Page::Projects);
+    assert!(
+        rt.presented(&format!("completed-task-{}", task.0))
+            .is_some()
+    );
+    assert_eq!(rt.state.selection.task, None);
+}
+
 fn open_calendar(rt: &mut Runtime<State>) {
     rt.pointer_move(0., 0.);
     rt.frame(0.1);

@@ -51,6 +51,7 @@ fn render_sidebar_row(s: &State, page: Page, k: &Kit, compact: bool) -> El {
         tx.instant();
         s.today.calendar = None;
         s.today.history = None;
+        s.navigation.linked_task = None;
         s.navigation.page = page;
         s.refresh();
     };
