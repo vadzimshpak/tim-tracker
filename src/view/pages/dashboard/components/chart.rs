@@ -36,14 +36,16 @@ pub(crate) fn chart(stats: &[PeriodStats], vm: &DashboardViewModel, k: &Kit) -> 
         .h(HEIGHT + 48.)
         .clip_soft(0.)
         .on_layout(|s: &mut State, [_, _, w, _]| s.dashboard.chart_width = w)
-        .children((width > 100.).then(|| plot(stats, vm, earnings_color(), tasks_color(), k)))
+        .children((width > 100.).then(|| plot(stats, vm, k)))
 }
 
-fn earnings_color() -> Color {
-    Color::srgb(0x43D69C)
-}
-fn tasks_color() -> Color {
-    Color::srgb(0x73ABFF)
+fn metric_colors(grouping: Grouping) -> (Color, Color) {
+    let (earnings, tasks) = match grouping {
+        Grouping::Days => (0x43D69C, 0x73ABFF),
+        Grouping::Months => (0xFFBD59, 0xB49AFF),
+        Grouping::Years => (0xFF887C, 0x52D8E8),
+    };
+    (Color::srgb(earnings), Color::srgb(tasks))
 }
 
 pub(crate) fn metrics(
@@ -53,6 +55,7 @@ pub(crate) fn metrics(
     overlays: &mut Vec<El>,
 ) -> El {
     let (amount, count) = vm.metrics(stats);
+    let (earnings, tasks) = metric_colors(vm.grouping);
     let picker = (vm.currencies.len() > 1).then(|| currency_picker(vm, k, overlays));
     row()
         .key("dashboard-metrics")
@@ -62,17 +65,11 @@ pub(crate) fn metrics(
         .child(metric(
             "Earnings",
             format!("{}{amount:.2}", vm.currency().symbol()),
-            earnings_color(),
+            earnings,
             picker,
             k,
         ))
-        .child(metric(
-            "Tasks done",
-            count.to_string(),
-            tasks_color(),
-            None,
-            k,
-        ))
+        .child(metric("Tasks done", count.to_string(), tasks, None, k))
 }
 
 fn currency_picker(vm: &DashboardViewModel, k: &Kit, overlays: &mut Vec<El>) -> El {
@@ -108,14 +105,9 @@ fn metric(title: &str, value: String, color: Color, picker: Option<El>, k: &Kit)
         .child(text(value).font(TextStyle::new(22., 600.)).color(color))
 }
 
-fn plot(
-    stats: &[PeriodStats],
-    vm: &DashboardViewModel,
-    earnings: Color,
-    tasks: Color,
-    k: &Kit,
-) -> El {
+fn plot(stats: &[PeriodStats], vm: &DashboardViewModel, k: &Kit) -> El {
     const LEFT: f32 = 56.;
+    let (earnings, tasks) = metric_colors(vm.grouping);
     let format = match vm.grouping {
         Grouping::Days => "%b %-d",
         Grouping::Months => "%b",
