@@ -13,7 +13,7 @@ pub use item::ItemId;
 pub use money::{Currency, Money};
 pub use params::{ParamOverride, WorkspaceParams};
 pub use project::{Project, ProjectId};
-pub use settings::Settings;
+pub use settings::{CurrencyDisplay, Settings};
 pub use task::{Task, TaskId, TaskStatus};
 pub use workday::{WorkDay, WorkDayError};
 pub use workspace::{Workspace, WorkspaceId};

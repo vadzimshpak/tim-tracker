@@ -2,6 +2,13 @@ use crate::core::calendar::DaySpan;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CurrencyDisplay {
+    #[default]
+    Separate,
+    Unified(super::Currency),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub timezone: Tz,

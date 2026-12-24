@@ -23,6 +23,10 @@ impl Currency {
         Self::Pln,
     ];
 
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.code() == code)
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Self::Usd => "USD",
@@ -98,6 +102,23 @@ impl Money {
         Self {
             amount,
             currency: self.currency,
+        }
+    }
+
+    pub(crate) fn convert(
+        self,
+        target: Currency,
+        numerator: Decimal,
+        denominator: Decimal,
+    ) -> Self {
+        if self.currency == target {
+            return self;
+        }
+        let amount = (self.amount * numerator / denominator)
+            .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+        Self {
+            amount,
+            currency: target,
         }
     }
 
