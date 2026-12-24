@@ -1,0 +1,55 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify release tag
+        run: |
+          $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+          $version = $metadata.packages[0].version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected a stable tag matching Cargo.toml (v$version), got $env:GITHUB_REF_NAME"
+          }
+          "TIM_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build Windows x64 binary
+        run: cargo build --release --locked --bin tim
+
+      - name: Prepare Inno Setup
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup-7.1.1-x64.exe"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') {
+            throw 'Inno Setup checksum mismatch'
+          }
+          $argsList = '/PORTABLE=1 /CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $env:RUNNER_TEMP + '\Inno"'
+          $process = Start-Process $setup -ArgumentList $argsList -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup failed with exit code $($process.ExitCode)" }
+
+      - name: Package installer and ZIP
+        run: |
+          & "$env:RUNNER_TEMP\Inno\ISCC.exe" "/DAppVersion=$env:TIM_VERSION" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive target/release/tim.exe "dist/TiM-$env:TIM_VERSION-Portable-x64.zip" -Force
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --verify-tag --generate-notes --title "TiM $env:TIM_VERSION" `
+            "dist/TiM-$env:TIM_VERSION-Setup-x64.exe" "dist/TiM-$env:TIM_VERSION-Portable-x64.zip"
