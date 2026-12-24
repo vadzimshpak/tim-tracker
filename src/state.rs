@@ -1,3 +1,4 @@
+pub(crate) mod currency;
 mod editors;
 mod navigation;
 mod projects;
@@ -21,6 +22,7 @@ pub struct State {
     pub(crate) notice: Option<Notice>,
     pub(crate) editors: ProjectEditors,
     pub(crate) navigation: NavigationState,
+    pub(crate) currency_menu: Option<currency::CurrencyMenu>,
     pub(crate) timezone_picker: rune_kit::ComboboxState,
     pub(crate) dashboard: crate::viewmodel::dashboard::DashboardViewModel,
     pub(crate) projects: ProjectsViewModel,
@@ -120,6 +122,7 @@ impl State {
             selection: SelectionState::default(),
             notice: None,
             navigation: NavigationState::default(),
+            currency_menu: None,
             timezone_picker: Default::default(),
             editors: ProjectEditors::default(),
             dashboard: Default::default(),

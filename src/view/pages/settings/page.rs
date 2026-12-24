@@ -7,6 +7,8 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
     col()
         .w_full()
         .h_full()
+        .min_h(0.)
+        .scroll(rune::ScrollSpec::default())
         .padding(24.)
         .gap(18.)
         .child(
@@ -38,6 +40,7 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .wrap(),
                 ),
         )
+        .child(super::components::currency_settings(s, k, overlays))
 }
 
 fn hint(s: &State) -> String {

@@ -1,3 +1,4 @@
+mod components;
 mod page;
 #[cfg(test)]
 mod tests;

@@ -38,6 +38,50 @@ fn search_selects_a_working_zone_and_locks_while_tracking() {
 }
 
 #[test]
+fn choose_unified_currency_and_return_to_separate() {
+    use crate::model::{Currency, CurrencyDisplay};
+    let mut state = State::on_page(Page::Settings);
+    state
+        .test_storage_mut()
+        .save_exchange_rates(crate::core::exchange::sample_rates())
+        .unwrap();
+    let mut rt = Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1000., 850.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    let mut t = 0.;
+    let mut choose = |rt: &mut Runtime<State>, key: &str, index: &str| {
+        for id in [key, index] {
+            rt.click(id);
+            t += 0.5;
+            rt.frame(t);
+            rt.settle_all();
+            rt.frame(t + 0.1);
+        }
+    };
+    choose(&mut rt, "currency-mode-trigger", "option1");
+    assert_eq!(
+        rt.state.settings().currency_display,
+        CurrencyDisplay::Unified(Currency::Usd)
+    );
+    choose(&mut rt, "currency-base-trigger", "option1");
+    assert_eq!(
+        rt.state.settings().currency_display,
+        CurrencyDisplay::Unified(Currency::Eur)
+    );
+    assert!(rt.presented("fx-USD").is_some());
+    choose(&mut rt, "currency-mode-trigger", "option0");
+    assert_eq!(
+        rt.state.settings().currency_display,
+        CurrencyDisplay::Separate
+    );
+    assert!(rt.presented("exchange-rates").is_none());
+}
+
+#[test]
 fn timezone_hint_wraps_when_the_window_narrows() {
     let mut state = State::on_page(Page::Settings);
     state.change_timezone(chrono_tz::America::Argentina::Buenos_Aires);
