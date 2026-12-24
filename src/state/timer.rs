@@ -50,7 +50,7 @@ impl State {
         result
     }
 
-    fn stop_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
+    pub(crate) fn stop_timer(&mut self, now: ClockReading) -> Result<(), TimerError> {
         let result = self.today.stop_timer(self.storage.as_mut(), now);
         self.handle_timer_result(result)
     }

@@ -7,6 +7,10 @@ fn main() -> BuildResult<()> {
     println!("cargo::rerun-if-changed=assets/tim.svg");
     let out = PathBuf::from(env::var("OUT_DIR")?);
     let tree = usvg::Tree::from_data(include_bytes!("assets/tim.svg"), &usvg::Options::default())?;
+    fs::write(
+        out.join("tray.rgba"),
+        render(&tree, 32)?.take_demultiplied(),
+    )?;
     if env::var("CARGO_CFG_TARGET_OS")? != "windows" {
         render(&tree, 512)?.save_png(out.join("tim.png"))?;
         return Ok(());
