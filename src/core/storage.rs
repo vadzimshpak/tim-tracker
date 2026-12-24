@@ -31,6 +31,7 @@ pub enum StorageError {
     Database(String),
     InvalidDay,
     TimerRunning,
+    RolloverConflict(DateTime<chrono::Utc>),
     InvalidDateRange,
     Day(WorkDayError),
 }
@@ -47,6 +48,7 @@ impl std::fmt::Display for StorageError {
             Self::Database(message) => message,
             Self::InvalidDateRange => "End date must not precede start date.",
             Self::TimerRunning => "Stop the timer before changing the time zone.",
+            Self::RolloverConflict(_) => "The next working day already contains time entries.",
             Self::InvalidDay => "The workday is unavailable.",
             Self::Day(error) => match error {
                 WorkDayError::AlreadyRunning => "A timer is already running.",
@@ -185,7 +187,17 @@ pub trait Storage {
     ) -> StorageResult<ProjectId>;
     /// Close this task's active period and archive it in a single transaction.
     /// Repeating completion preserves the original timestamp and working day.
-    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()>;
+    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
+        self.complete_task_stopping_at(id, at, at)
+    }
+
+    /// A rollover conflict may require stopping before the actual completion time.
+    fn complete_task_stopping_at(
+        &mut self,
+        id: TaskId,
+        at: DateTime<Local>,
+        stop: DateTime<Local>,
+    ) -> StorageResult<()>;
     fn create_task(&mut self, project_id: ProjectId, title: &str) -> StorageResult<TaskId>;
 
     /// Includes archived tasks. Return rows in day and start-time order.

@@ -104,7 +104,12 @@ impl Storage for SqliteStorage {
         catalog::rename(&self.db, item, title)
     }
 
-    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
+    fn complete_task_stopping_at(
+        &mut self,
+        id: TaskId,
+        at: DateTime<Local>,
+        stop: DateTime<Local>,
+    ) -> StorageResult<()> {
         let tx = self.db.transaction()?;
         let day = self
             .settings
@@ -112,7 +117,12 @@ impl Storage for SqliteStorage {
             .ok_or(StorageError::InvalidDay)?
             .date;
         if let Some(period) = periods::active(&tx)?.filter(|p| p.task_id() == Some(id)) {
-            periods::update(&tx, self.settings, period.id, day, Some(at))?;
+            let stop_day = self
+                .settings
+                .day(stop.to_utc())
+                .ok_or(StorageError::InvalidDay)?
+                .date;
+            periods::update(&tx, self.settings, period.id, stop_day, Some(stop))?;
         }
         let changed = tx.execute(
             "UPDATE tasks SET completed=1, completed_at=?1, completed_day=?2

@@ -71,13 +71,21 @@ impl MemoryStorage {
         while day.date() < date {
             let at = day.span.end;
             let task = day.end_active(at.to_utc())?;
+            if end.is_some_and(|stop| stop.to_utc() == at) {
+                break;
+            }
             changes.push(day);
             let span = self.settings.day(at).ok_or(StorageError::InvalidDay)?;
             day = self.day(span.date)?.unwrap_or_else(|| WorkDay::new(span));
+            if !day.work_times().is_empty() {
+                return Err(StorageError::RolloverConflict(at));
+            }
             current = WorkTimeId(allocate(&mut last_id)?);
             day.add_work_time(WorkTime::start_at(current, task, at.to_utc()))?;
         }
-        if let Some(at) = end {
+        if let Some(at) = end
+            && day.date() == date
+        {
             day.end_active(at.to_utc())?;
         }
         changes.push(day);
@@ -246,7 +254,12 @@ impl Storage for MemoryStorage {
         Ok(id)
     }
 
-    fn complete_task(&mut self, id: TaskId, at: DateTime<Local>) -> StorageResult<()> {
+    fn complete_task_stopping_at(
+        &mut self,
+        id: TaskId,
+        at: DateTime<Local>,
+        stop: DateTime<Local>,
+    ) -> StorageResult<()> {
         let mut task = self.task(id)?.ok_or(StorageError::MissingTask(id))?;
         if task.is_completed() {
             return Ok(());
@@ -257,7 +270,7 @@ impl Storage for MemoryStorage {
             .ok_or(StorageError::InvalidDay)?
             .date;
         if let Some(period) = self.active_work_time()?.filter(|p| p.task_id() == Some(id)) {
-            self.finish_work_time(period.id, at)?;
+            self.finish_work_time(period.id, stop)?;
         }
         task.status = TaskStatus::Completed {
             at: at.to_utc(),

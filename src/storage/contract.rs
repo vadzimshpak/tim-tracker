@@ -355,6 +355,48 @@ fn schedule_timezone_after_work_and_split_a_running_period_at_old_midnight(
     assert_eq!(shifted.span.end - shifted.span.start, Duration::hours(30));
 }
 
+fn conflict_stops_at_boundary_and_preserves_history(storage: &mut dyn Storage) {
+    use crate::viewmodel::today::{ClockReading, TimerError, TodayViewModel};
+    let (_, project) = setup(storage);
+    let midnight = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    storage.change_timezone(chrono_tz::UTC, midnight).unwrap();
+    for action in 0..3 {
+        let boundary = (midnight + Duration::days(action * 4)).with_timezone(&Local);
+        let existing = storage
+            .start_work_time(None, boundary + Duration::minutes(1))
+            .unwrap();
+        storage
+            .finish_work_time(existing, boundary + Duration::minutes(2))
+            .unwrap();
+        let task = storage.create_task(project, "Review").unwrap();
+        let mut vm = TodayViewModel::default();
+        let mut clock = ClockReading::now();
+        clock.wall = boundary - Duration::hours(25);
+        vm.toggle_timer(storage, Some(task), clock).unwrap();
+        let elapsed = Duration::hours(25) + Duration::minutes(3);
+        clock.wall += elapsed;
+        clock.monotonic += elapsed.to_std().unwrap();
+        let result = match action {
+            0 => vm.follow_clock(storage, clock),
+            1 => vm.stop_timer(storage, clock),
+            _ => vm.complete_task(storage, task, clock),
+        };
+        assert!(matches!(result, Err(TimerError::RolloverConflict)));
+        assert!(!vm.is_timer_running());
+        assert!(storage.active_work_time().unwrap().is_none());
+        let today = boundary.to_utc().date_naive();
+        let previous = storage.day(today.pred_opt().unwrap()).unwrap().unwrap();
+        assert_eq!(previous.work_times()[0].ended_at(), Some(boundary.to_utc()));
+        let day = storage.day(today).unwrap().unwrap();
+        assert_eq!(day.work_times().len(), 1);
+        assert_eq!(day.work_times()[0].id, existing);
+        assert_eq!(
+            storage.task(task).unwrap().unwrap().is_completed(),
+            action == 2
+        );
+    }
+}
+
 // Each backend supplies a fresh, empty store for every case.
 macro_rules! storage_contract {
     ($fresh:expr) => {
@@ -366,6 +408,7 @@ macro_rules! storage_contract {
             completion_counts_use_task_dates_and_scope_without_requiring_periods,
             periods_filter_by_date_and_scope_including_archived_tasks,
             rollover_keeps_historical_rate_and_resolves_current_path,
+            conflict_stops_at_boundary_and_preserves_history,
             short_unassigned_period_is_discarded_without_creating_projects,
             schedule_timezone_after_work_and_split_a_running_period_at_old_midnight,
         );

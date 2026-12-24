@@ -18,6 +18,13 @@ impl State {
     }
 
     fn handle_timer_result(&mut self, result: Result<(), TimerError>) -> Result<(), TimerError> {
+        if matches!(result, Err(TimerError::RolloverConflict)) {
+            self.notice = Some(Notice::new(
+                "Timer stopped",
+                "Tracking stopped at the start of a day that already contains time entries. Existing entries were preserved.",
+            ));
+            return Ok(());
+        }
         if matches!(result, Err(TimerError::ClockChanged)) {
             self.notice = Some(Notice::new(
                 "System time changed",

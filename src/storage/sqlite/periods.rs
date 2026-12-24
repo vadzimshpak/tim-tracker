@@ -163,7 +163,15 @@ pub(super) fn update(
             return Err(StorageError::InvalidDay);
         }
         let task = end(db, &mut workday, id, at)?;
-        id = start(db, settings, task, at)?;
+        if stop == Some(at) {
+            return Ok(id);
+        }
+        id = match start(db, settings, task, at) {
+            Err(StorageError::Day(WorkDayError::OverlappingPeriod)) => {
+                return Err(StorageError::RolloverConflict(at.to_utc()));
+            }
+            result => result?,
+        };
         current = next;
     }
     if let Some(at) = stop {

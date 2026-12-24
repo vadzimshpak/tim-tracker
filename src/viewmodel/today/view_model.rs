@@ -35,8 +35,10 @@ pub enum TimerError {
     Storage(StorageError),
 
     ClockChanged,
+    RolloverConflict,
 }
 
+#[derive(Clone, Copy)]
 enum TimerAction {
     Tick,
     Stop,
@@ -190,6 +192,30 @@ impl TodayViewModel {
     }
 
     fn advance(
+        &mut self,
+        storage: &mut dyn Storage,
+        clock: ClockReading,
+        action: TimerAction,
+    ) -> Result<(), TimerError> {
+        let result = self.try_advance(storage, clock, action);
+        let Err(TimerError::Storage(StorageError::RolloverConflict(boundary))) = result else {
+            return result;
+        };
+        // The failed rollover was rolled back. Close only the uncontested part.
+        let Some(timer) = &self.timer else {
+            return result;
+        };
+        let stop = boundary.with_timezone(&Local);
+        match action {
+            TimerAction::Complete(id) => storage.complete_task_stopping_at(id, clock.wall, stop),
+            _ => storage.finish_work_time(timer.id, stop),
+        }
+        .map_err(TimerError::Storage)?;
+        self.timer = None;
+        Err(TimerError::RolloverConflict)
+    }
+
+    fn try_advance(
         &mut self,
         storage: &mut dyn Storage,
         clock: ClockReading,
@@ -554,50 +580,6 @@ mod tests {
     }
 
     #[test]
-    fn conflicting_rollover_leaves_all_days_and_timer_unchanged() {
-        let start = Local.with_ymd_and_hms(2026, 2, 10, 12, 0, 0).unwrap();
-        let clock = simulated_clock(start);
-        let later = start + Duration::days(2);
-        let mut vm = TodayViewModel::default();
-        let mut storage = MemoryStorage::default();
-        let id = storage.start_work_time(None, later).unwrap();
-        storage
-            .finish_work_time(id, later + Duration::minutes(1))
-            .unwrap();
-        vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
-        assert!(matches!(
-            vm.follow_clock(&mut storage, clock(later)),
-            Err(TimerError::Storage(StorageError::Day(
-                crate::model::WorkDayError::OverlappingPeriod
-            )))
-        ));
-        assert_eq!(vm.last_tick(), Some(start));
-        assert!(
-            storage
-                .day(start.date_naive())
-                .unwrap()
-                .unwrap()
-                .work_times()[0]
-                .is_running()
-        );
-        assert!(
-            storage
-                .day(start.date_naive().succ_opt().unwrap())
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(
-            storage
-                .day(later.date_naive())
-                .unwrap()
-                .unwrap()
-                .work_times()
-                .len(),
-            1
-        );
-    }
-
-    #[test]
     fn stopping_exactly_at_midnight_keeps_only_the_previous_day() {
         let midnight = Local.with_ymd_and_hms(2026, 2, 11, 0, 0, 0).unwrap();
         let start = midnight - Duration::minutes(1);
@@ -607,14 +589,7 @@ mod tests {
         vm.toggle_timer(&mut storage, None, clock(start)).unwrap();
         vm.stop_timer(&mut storage, clock(midnight)).unwrap();
         assert!(!vm.is_timer_running());
-        assert!(
-            storage
-                .day(midnight.date_naive())
-                .unwrap()
-                .unwrap()
-                .work_times()
-                .is_empty()
-        );
+        assert!(storage.day(midnight.date_naive()).unwrap().is_none());
         assert_eq!(
             storage
                 .day(start.date_naive())
