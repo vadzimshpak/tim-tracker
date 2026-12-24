@@ -21,7 +21,7 @@ pub fn run() -> Result<(), String> {
     mainview::install_icons();
     AppSpec {
         poll: Some(timer::poll),
-        ..AppSpec::without_init("TiM", (1000., 600.), mainview::view)
+        ..AppSpec::without_init(timer::APP_NAME, (1000., 600.), mainview::view)
     }
     .with_state(state)
     .on_close_request(|s, tx| {

@@ -1,7 +1,7 @@
 use super::timeline::TimelineViewModel;
 use super::timeline_entries::TimelineEntriesViewModel;
 use crate::core::storage::{Storage, StorageError};
-use crate::model::{TaskId, WorkTimeId};
+use crate::model::{Money, TaskId, WorkTime, WorkTimeId};
 use crate::viewmodel::LoadState;
 use chrono::{DateTime, Local};
 use std::time::Instant;
@@ -47,6 +47,7 @@ enum TimerAction {
 
 struct Timer {
     id: WorkTimeId,
+    period: Option<WorkTime>,
     task: Option<TaskId>,
     started: ClockReading,
     last_tick: DateTime<Local>,
@@ -125,6 +126,27 @@ impl TodayViewModel {
         self.timer.as_ref()?.task
     }
 
+    pub fn active_earnings(
+        &mut self,
+        storage: &dyn Storage,
+    ) -> Result<Option<Money>, StorageError> {
+        let Some(timer) = &mut self.timer else {
+            return Ok(None);
+        };
+        // The visible entries can belong to a different day. Cache only the running period.
+        if timer
+            .period
+            .as_ref()
+            .is_none_or(|period| period.id != timer.id)
+        {
+            timer.period = storage.active_work_time()?;
+        }
+        Ok(timer
+            .period
+            .as_ref()
+            .map(|period| period.earnings_at(timer.last_tick.to_utc())))
+    }
+
     pub fn elapsed(&self) -> Option<chrono::Duration> {
         self.timer
             .as_ref()
@@ -149,6 +171,7 @@ impl TodayViewModel {
             .map_err(TimerError::Storage)?;
         self.timer = Some(Timer {
             id,
+            period: None,
             task: selected_task,
             started: clock,
             last_tick: now,
