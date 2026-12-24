@@ -3525,6 +3525,7 @@ dependencies = [
  "rusqlite",
  "rust_decimal",
  "serde_json",
+ "tempfile",
  "typst",
  "typst-as-lib",
  "typst-assets",

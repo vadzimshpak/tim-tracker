@@ -19,6 +19,20 @@ pub fn run() -> Result<(), String> {
         ..AppSpec::without_init("TiM", (1000., 600.), mainview::view)
     }
     .with_state(state)
+    .on_close_request(|s, tx| {
+        if s.defer_close_for_export(tx) {
+            rune::CloseResponse::Defer
+        } else {
+            rune::CloseResponse::Close
+        }
+    })
+    .on_quit_request(|s, tx| {
+        if s.defer_close_for_export(tx) {
+            rune::QuitResponse::Defer
+        } else {
+            rune::QuitResponse::Quit
+        }
+    })
     .run();
     Ok(())
 }
