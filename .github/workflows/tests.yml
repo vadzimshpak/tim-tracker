@@ -3,12 +3,35 @@ name: Rust tests
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize]
+  pull_request_review:
+    types: [submitted]
 
 permissions:
   contents: read
 
 jobs:
+  authorize:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.user.login == github.repository_owner) ||
+      (github.event_name == 'pull_request_review' &&
+       github.event.pull_request.base.ref == 'master' &&
+       github.event.review.state == 'approved' &&
+       github.event.review.user.login == github.repository_owner &&
+       github.event.review.commit_id == github.event.pull_request.head.sha)
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Tests authorized for $GITHUB_SHA"
+
   test:
+    needs: authorize
+    # A skipped job must never satisfy the required Windows check.
+    name: ${{ needs.authorize.result == 'success' && 'Rust tests (Windows)' || 'Tests not authorized' }}
+    if: always() && needs.authorize.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
