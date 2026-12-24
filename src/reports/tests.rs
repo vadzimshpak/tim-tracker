@@ -49,6 +49,28 @@ fn report_groups_periods_by_historical_rate_and_sums_rounded_amounts() {
     assert_eq!(report.summary.duration, Duration::seconds(102));
     assert_eq!(format::earnings(&report.summary), "USD 0.02   EUR 1.00");
     assert_eq!(report.daily[0].earnings(), report.summary.earnings());
+    store
+        .save_exchange_rates(crate::core::exchange::sample_rates())
+        .unwrap();
+    store
+        .set_currency_display(crate::model::CurrencyDisplay::Unified(Currency::Pln))
+        .unwrap();
+    let unified = build(
+        &store,
+        WorkTimeFilter::day(now.date_naive()),
+        "All projects".into(),
+        now + Duration::minutes(2),
+    )
+    .unwrap();
+    assert_eq!(format::earnings(&unified.summary), "PLN 5.08");
+    assert_eq!(format::earnings(&unified.daily[0]), "PLN 5.08");
+    assert_eq!(format::charts(&unified).count(), 1);
+    assert_eq!(format::rate(unified.rows[1].rate), "PLN 180.00/h");
+    assert_eq!(format::earnings(&unified.rows[0].summary), "PLN 0.08");
+    assert_eq!(format::earnings(&unified.rows[1].summary), "PLN 5.00");
+    assert!(unified.rate_note.is_some());
+    assert!(export(&unified).unwrap().starts_with(b"%PDF-"));
+    assert_eq!(format::earnings(&report.summary), "USD 0.02   EUR 1.00");
 }
 
 #[test]

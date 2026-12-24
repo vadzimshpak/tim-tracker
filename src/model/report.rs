@@ -10,6 +10,7 @@ pub struct ReportData {
     pub completed: u64,
     pub rows: Vec<ReportRow>,
     pub daily: Vec<WorkSummary>,
+    pub rate_note: Option<String>,
     pub live_as_of: Option<String>,
 }
 

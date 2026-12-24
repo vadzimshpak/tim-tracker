@@ -28,6 +28,14 @@ pub(crate) fn overview(data: &ReportData, k: &Kit) -> El {
                 .font(k.ty.small)
                 .color(k.c.text_muted)
         }))
+        .children(data.rate_note.as_ref().map(|note| {
+            text(note.clone())
+                .key("report-rate-note")
+                .font(k.ty.small)
+                .color(k.c.text_muted)
+                .w_full()
+                .wrap()
+        }))
         .child(metrics(data, k))
         .children(crate::reports::format::charts(data).map(|(title, bars)| chart(title, bars, k)))
 }

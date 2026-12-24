@@ -17,14 +17,17 @@ pub fn build(
         .copied()
         .map(u64::from)
         .sum();
+    let conversion = crate::core::exchange::Conversion::from_storage(storage);
+    let summary = WorkSummary::for_display(conversion.clone());
     let mut report = ReportData {
         from: filter.from,
         to: filter.to,
         scope,
         completed,
         rows: Vec::new(),
-        summary: WorkSummary::default(),
-        daily: vec![WorkSummary::default(); (filter.to - filter.from).num_days() as usize + 1],
+        rate_note: crate::core::exchange::Conversion::note(storage),
+        summary: summary.clone(),
+        daily: vec![summary.clone(); (filter.to - filter.from).num_days() as usize + 1],
         live_as_of: None,
     };
     let mut indices = HashMap::new();
@@ -44,8 +47,8 @@ pub fn build(
                 path: record
                     .path
                     .unwrap_or_else(|| [String::new(), String::new(), "No task".into()]),
-                rate,
-                summary: WorkSummary::default(),
+                rate: rate.map(|r| conversion.as_ref().map_or(r, |fx| fx.convert(r))),
+                summary: summary.clone(),
             });
             report.rows.len() - 1
         });

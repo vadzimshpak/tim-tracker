@@ -29,6 +29,7 @@ fn inputs(data: &ReportData) -> Dict {
         ("time", duration(data.summary.duration)),
         ("tasks", data.completed.to_string()),
         ("total", earnings(&data.summary)),
+        ("conversion", data.rate_note.clone().unwrap_or_default()),
         ("snapshot", data.live_as_of.clone().unwrap_or_default()),
     ] {
         fields.insert(name.into(), value.into_value());

@@ -16,6 +16,7 @@
 #text(weight: "bold", size: 26pt)[Work report]
 #v(1mm)
 #text(fill: muted, data.scope)
+#if data.conversion != "" [ #linebreak() #small(data.conversion) ]
 #if data.snapshot != "" [ #linebreak() #small[Includes running time as of #data.snapshot] ]
 #v(4mm)
 #let metric(label, value) = [
