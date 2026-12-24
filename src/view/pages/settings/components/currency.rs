@@ -2,7 +2,7 @@ use crate::model::{Currency, CurrencyDisplay};
 use crate::state::{State, currency::CurrencyMenu};
 use crate::view::components::tweaks::ElTweaks;
 use rune::{El, col, row, text};
-use rune_kit::{Kit, Select, SelectAppearance};
+use rune_kit::{Button, Kit, Select, SelectAppearance};
 
 const SEPARATE: &str = "Separate currencies";
 const UNIFIED: &str = "Unified currency";
@@ -13,18 +13,38 @@ pub(crate) fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
         CurrencyDisplay::Separate => SEPARATE,
         CurrencyDisplay::Unified(_) => UNIFIED,
     };
-    let card=col().key("currency-settings").w_full().tweak_standard_round().padding(20.).gap(12.)
-        .child(text("Currency display").font(k.ty.body_medium).color(k.c.text_base))
-        .child(picker(s,CurrencyMenu::Mode,&[SEPARATE,UNIFIED],mode)
-            .label("Currency display")
-            .on_choose(|s:&mut State,value,tx|{
-                let mode=if value==SEPARATE{CurrencyDisplay::Separate}
-                    else if matches!(s.settings().currency_display,CurrencyDisplay::Separate){CurrencyDisplay::Unified(Currency::Usd)}
-                    else{s.settings().currency_display};
-                s.set_currency_display(mode);
-                tx.instant();
-            }).build(k,overlays))
-        .child(text("Applies to Dashboard, Reports and PDF exports. Today and Projects keep the original currencies.").font(k.ty.small).color(k.c.text_muted).w_full().wrap());
+    let description = "Applies to Dashboard, Reports and PDF exports. Today and Projects keep the original currencies.";
+    let select = picker(s, CurrencyMenu::Mode, &[SEPARATE, UNIFIED], mode)
+        .label("Currency display")
+        .on_choose(|s: &mut State, value, tx| {
+            let display = match (value, s.settings().currency_display) {
+                (SEPARATE, _) => CurrencyDisplay::Separate,
+                (_, CurrencyDisplay::Separate) => CurrencyDisplay::Unified(Currency::Usd),
+                (_, mode) => mode,
+            };
+            s.set_currency_display(display);
+            tx.instant();
+        })
+        .build(k, overlays);
+    let card = col()
+        .key("currency-settings")
+        .w_full()
+        .tweak_standard_round()
+        .padding(20.)
+        .gap(12.)
+        .child(
+            text("Currency display")
+                .font(k.ty.body_medium)
+                .color(k.c.text_base),
+        )
+        .child(select)
+        .child(
+            text(description)
+                .font(k.ty.small)
+                .color(k.c.text_muted)
+                .w_full()
+                .wrap(),
+        );
     let CurrencyDisplay::Unified(base) = display else {
         return card;
     };
@@ -74,10 +94,43 @@ fn picker(s: &State, menu: CurrencyMenu, values: &[&str], current: &str) -> Sele
 }
 
 fn rates(s: &State, base: Currency, k: &Kit) -> El {
-    let mut list = col().key("exchange-rates").w_full().gap(8.);
+    let busy = s.exchange.running();
+    let refresh = Button::new(if busy { "Updating..." } else { "Refresh" })
+        .disabled(busy)
+        .on_press(State::request_rates)
+        .build(k)
+        .key("rates-refresh");
+    let header = row()
+        .key("rates-heading")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .flex_wrap()
+        .gap(8.)
+        .child(
+            text("Frankfurter rates")
+                .font(k.ty.body_medium)
+                .color(k.c.text_base),
+        )
+        .child(refresh);
+    let mut list = col()
+        .key("exchange-rates")
+        .w_full()
+        .gap(8.)
+        .child(header)
+        .children(s.exchange.error.as_ref().map(|message| {
+            text("Update failed. Retrying in an hour.")
+                .key("rates-error")
+                .help(message.clone())
+                .font(k.ty.small)
+                .color(k.c.text_muted)
+                .w_full()
+                .wrap()
+        }));
     let Some(rates) = s.rates() else {
         return list.child(
             text("No rates available. Showing original currencies.")
+                .key("rates-missing")
                 .font(k.ty.small)
                 .color(k.c.text_muted)
                 .w_full()
@@ -92,6 +145,7 @@ fn rates(s: &State, base: Currency, k: &Kit) -> El {
                 .with_timezone(&s.settings().timezone)
                 .format("%b %-d, %Y %H:%M %Z")
         ))
+        .key("rates-updated")
         .font(k.ty.small)
         .color(k.c.text_muted),
     );

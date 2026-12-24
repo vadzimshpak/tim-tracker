@@ -9,7 +9,8 @@ const MIDNIGHT_WAKE: WakeKey = WakeKey::new(2);
 
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let exported = s.poll_export(tx);
-    poll_at(s, ClockReading::now(), tx) || exported
+    let rates_changed = s.poll_rates(tx);
+    poll_at(s, ClockReading::now(), tx) || exported || rates_changed
 }
 
 fn poll_at(s: &mut State, now: ClockReading, tx: &mut Tx) -> bool {
