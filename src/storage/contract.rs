@@ -284,6 +284,30 @@ fn rollover_keeps_historical_rate_and_resolves_current_path(storage: &mut dyn St
     }
 }
 
+fn preserves_short_fragments_across_midnight(storage: &mut dyn Storage) {
+    let midnight = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    storage.change_timezone(chrono_tz::UTC, midnight).unwrap();
+    let fragment = Duration::milliseconds(800);
+    for checkpoint in [false, true] {
+        let boundary = midnight + Duration::days(if checkpoint { 2 } else { 0 });
+        let at = boundary.with_timezone(&Local);
+        let mut id = storage.start_work_time(None, at - fragment).unwrap();
+        if checkpoint {
+            id = storage
+                .checkpoint_work_time(id, at + Duration::milliseconds(200))
+                .unwrap();
+        }
+        storage.finish_work_time(id, at + fragment).unwrap();
+        for instant in [boundary - fragment, boundary] {
+            let day = storage.day(instant.date_naive()).unwrap().unwrap();
+            assert_eq!(day.work_times().len(), 1);
+            let period = &day.work_times()[0];
+            assert_eq!(period.started_at(), instant);
+            assert_eq!(period.duration(), fragment);
+        }
+    }
+}
+
 fn short_unassigned_period_is_discarded_without_creating_projects(storage: &mut dyn Storage) {
     let start = noon();
     let id = storage.start_work_time(None, start).unwrap();
@@ -409,6 +433,7 @@ macro_rules! storage_contract {
             periods_filter_by_date_and_scope_including_archived_tasks,
             rollover_keeps_historical_rate_and_resolves_current_path,
             conflict_stops_at_boundary_and_preserves_history,
+            preserves_short_fragments_across_midnight,
             short_unassigned_period_is_discarded_without_creating_projects,
             schedule_timezone_after_work_and_split_a_running_period_at_old_midnight,
         );

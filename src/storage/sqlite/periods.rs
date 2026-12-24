@@ -184,28 +184,31 @@ pub(super) fn update(
 // Use only the persisted tick. The clock and even the local time zone may
 // have changed since the process exited.
 pub(super) fn recover(db: &mut Connection) -> StorageResult<bool> {
-    use crate::model::WorkTimeError;
     let tx = db.transaction()?;
-    let Some(mut period) = active(&tx)? else {
+    let Some((id, date, confirmed)) = tx
+        .query_row(
+            "SELECT id, day, confirmed FROM periods WHERE ended IS NULL",
+            [],
+            |row| {
+                Ok((
+                    WorkTimeId(row.get(0)?),
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?
+    else {
         return Ok(false);
     };
-    let confirmed: String = tx.query_row(
-        "SELECT confirmed FROM periods WHERE id=?",
-        [period.id.0],
-        |r| r.get(0),
+    let date = date.parse().map_err(|_| StorageError::InvalidDay)?;
+    let mut workday = day(&tx, date)?.ok_or(StorageError::InvalidDay)?;
+    end(
+        &tx,
+        &mut workday,
+        id,
+        parse(&confirmed)?.with_timezone(&Local),
     )?;
-    match period.end_at(parse(&confirmed)?) {
-        Ok(()) => {
-            tx.execute(
-                "UPDATE periods SET ended=confirmed WHERE id=?",
-                [period.id.0],
-            )?;
-        }
-        Err(WorkTimeError::TooShort) => {
-            tx.execute("DELETE FROM periods WHERE id=?", [period.id.0])?;
-        }
-        Err(error) => return Err(WorkDayError::Period(error).into()),
-    }
     tx.commit()?;
     Ok(true)
 }

@@ -19,12 +19,21 @@ impl TimeDisplay {
 
 fn format_duration(duration: Duration) -> String {
     let seconds = duration.num_seconds();
+    if seconds == 0 && duration > Duration::zero() {
+        return "<1s".into();
+    }
     format!(
         "{:02}:{:02}:{:02}",
         seconds / 3600,
         seconds / 60 % 60,
         seconds % 60
     )
+}
+
+#[test]
+fn subsecond_fragments_are_distinct_from_zero() {
+    assert_eq!(format_duration(Duration::milliseconds(800)), "<1s");
+    assert_eq!(format_duration(Duration::zero()), "00:00:00");
 }
 
 #[test]

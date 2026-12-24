@@ -88,7 +88,7 @@ impl WorkTime {
         if ended_at < self.started_at {
             return Err(WorkTimeError::EndBeforeStart);
         }
-        if ended_at - self.started_at < Duration::seconds(1) {
+        if ended_at == self.started_at {
             return Err(WorkTimeError::TooShort);
         }
         self.ended_at = Some(ended_at);

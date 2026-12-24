@@ -86,9 +86,11 @@ impl WorkDay {
             .filter(|p| p.is_running())
             .ok_or(WorkDayError::NotRunning)?;
         let task = period.snapshot();
+        // A short fragment at either boundary can belong to a longer session.
+        let touches_boundary = period.started_at() == self.span.start || at == self.span.end;
         match period.end_at(at) {
-            Ok(()) => {}
-            Err(WorkTimeError::TooShort) => {
+            Ok(()) if touches_boundary || period.duration() >= chrono::Duration::seconds(1) => {}
+            Ok(()) | Err(WorkTimeError::TooShort) => {
                 self.work_times.pop();
             }
             Err(error) => return Err(WorkDayError::Period(error)),
