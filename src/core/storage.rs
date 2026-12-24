@@ -102,9 +102,13 @@ pub trait Storage {
         }
         let today = settings.day(now).ok_or(StorageError::InvalidDay)?;
         let target = now.with_timezone(&zone).date_naive();
-        let occupied = |date| {
-            self.day(date)
-                .map(|d| d.is_some_and(|day| !day.work_times().is_empty()))
+        let occupied = |date| -> StorageResult<bool> {
+            Ok(self
+                .day(date)?
+                .is_some_and(|day| !day.work_times().is_empty())
+                || !self
+                    .completed_tasks_by_day(WorkTimeFilter::day(date))?
+                    .is_empty())
         };
         let defer = occupied(today.date)? || (target < today.date && occupied(target)?);
         Ok(crate::model::Settings {

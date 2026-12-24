@@ -324,6 +324,31 @@ fn short_unassigned_period_is_discarded_without_creating_projects(storage: &mut 
     assert!(storage.workspaces().unwrap().is_empty());
 }
 
+fn defer_timezone_after_completion_without_tracking(storage: &mut dyn Storage) {
+    use chrono_tz::America::New_York;
+    let now = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 1, 0, 0).unwrap();
+    storage.change_timezone(chrono_tz::UTC, now).unwrap();
+    let today = storage.settings().day(now).unwrap();
+    let (_, project) = setup(storage);
+    let task = storage.create_task(project, "Done").unwrap();
+    storage
+        .complete_task(task, now.with_timezone(&Local))
+        .unwrap();
+
+    storage
+        .change_timezone(New_York, now + Duration::minutes(1))
+        .unwrap();
+    let settings = storage.settings();
+    assert_eq!(settings.day(now + Duration::minutes(1)), Some(today));
+    let next = settings.day(today.end).unwrap();
+    assert_eq!(next.date, today.date.succ_opt().unwrap());
+    assert_eq!(next.zone, New_York);
+    let counts = storage
+        .completed_tasks_by_day(WorkTimeFilter::day(today.date))
+        .unwrap();
+    assert_eq!(counts.get(&today.date), Some(&1));
+}
+
 fn schedule_timezone_after_work_and_split_a_running_period_at_old_midnight(
     storage: &mut dyn Storage,
 ) {
@@ -435,6 +460,7 @@ macro_rules! storage_contract {
             conflict_stops_at_boundary_and_preserves_history,
             preserves_short_fragments_across_midnight,
             short_unassigned_period_is_discarded_without_creating_projects,
+            defer_timezone_after_completion_without_tracking,
             schedule_timezone_after_work_and_split_a_running_period_at_old_midnight,
         );
     };
