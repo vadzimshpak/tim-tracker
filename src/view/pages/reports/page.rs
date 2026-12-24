@@ -4,7 +4,7 @@ use rune::{El, col};
 use rune_kit::Kit;
 
 pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
-    let mut page = col()
+    let page = col()
         .w_full()
         .h_full()
         .min_h(0.)
@@ -18,9 +18,9 @@ pub fn render(s: &State, k: &Kit, overlays: &mut Vec<El>) -> El {
             k,
         )),
         LoadState::Ready(None) => page,
-        LoadState::Ready(Some(report)) => {
-            page = page.child(components::filters(s, report, k, overlays));
-            page.child(components::preview(report, k))
-        }
+        LoadState::Ready(Some(report)) => page
+            .child(components::filters(s, report, k, overlays))
+            .child(components::overview(report, k))
+            .child(components::task_list(&report.rows, k)),
     }
 }

@@ -4,16 +4,14 @@ use crate::view::components::{hourly_rate, tweaks::ElTweaks};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, row, text};
 use rune_kit::Kit;
 
-pub(crate) fn preview(data: &ReportData, k: &Kit) -> El {
+pub(crate) fn overview(data: &ReportData, k: &Kit) -> El {
     col()
-        .key("report-preview")
+        .key("report-overview")
         .w_full()
-        .grow(1.)
-        .min_h(0.)
+        .shrink_by(0.)
         .tweak_standard_round()
         .padding(16.)
         .gap(12.)
-        .scroll(ScrollSpec::default())
         .child(
             text(format!(
                 "{} – {}",
@@ -32,21 +30,27 @@ pub(crate) fn preview(data: &ReportData, k: &Kit) -> El {
         }))
         .child(metrics(data, k))
         .children(crate::reports::format::charts(data).map(|(title, bars)| chart(title, bars, k)))
-        .child(
-            el().key("report-divider")
-                .w_full()
-                .h(1.)
-                .fill(k.c.border_muted),
-        )
-        .children(data.rows.is_empty().then(|| {
+}
+
+pub(crate) fn task_list(rows: &[ReportRow], k: &Kit) -> El {
+    col()
+        .key("report-tasks")
+        .w_full()
+        .grow(1.)
+        .shrink()
+        .min_h(0.)
+        .tweak_standard_round()
+        .padding(16.)
+        .gap(12.)
+        .scroll(ScrollSpec::default())
+        .children(rows.is_empty().then(|| {
             text("No time tracked in this period.")
                 .key("report-empty")
                 .font(k.ty.body)
                 .color(k.c.text_muted)
         }))
         .children(
-            data.rows
-                .iter()
+            rows.iter()
                 .enumerate()
                 .map(|(index, entry)| task(entry, k).key(format!("report-row-{index}"))),
         )

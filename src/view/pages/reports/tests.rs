@@ -2,6 +2,47 @@ use crate::{state::State, viewmodel::LoadState};
 use rune::{Env, Runtime};
 
 #[test]
+fn scrolling_report_tasks_keeps_overview_fixed() {
+    let mut state = State::default();
+    state.select_test_task();
+    let store = state.test_storage_mut();
+    let day = store.settings().day(chrono::Utc::now()).unwrap();
+    for i in 0..20 {
+        let task = store
+            .create_task(crate::model::ProjectId(1), &format!("Task {i}"))
+            .unwrap();
+        let at = (day.start + chrono::Duration::minutes(i)).with_timezone(&chrono::Local);
+        let id = store.start_work_time(Some(task), at).unwrap();
+        store
+            .finish_work_time(id, at + chrono::Duration::minutes(1))
+            .unwrap();
+    }
+    let mut rt = Runtime::new(
+        state,
+        crate::view::mainview::view,
+        (1000., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    rt.click("reports");
+    rt.frame(0.5);
+    rt.settle_all();
+    rt.frame(0.6);
+    let summary = rt.presented("report-summary").unwrap().0;
+    let [_, top, _, height] = rt.presented("report-tasks").unwrap().0;
+    assert!(top > summary[1] + summary[3] && top + height <= 651.);
+    assert!(
+        rt.presented("report-row-19")
+            .is_none_or(|(rect, _)| rect[1] >= top + height)
+    );
+    rt.update(|_, tx| tx.scroll_to_bottom_instant("report-tasks"));
+    rt.frame(1.);
+    let [_, y, _, h] = rt.presented("report-row-19").unwrap().0;
+    assert!(y >= top && y + h <= top + height + 1.);
+    assert_eq!(rt.presented("report-summary").unwrap().0, summary);
+}
+
+#[test]
 fn reports_filter_projects_and_navigate_months() {
     let mut state = State::default();
     state.select_test_task();
