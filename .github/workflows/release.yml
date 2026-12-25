@@ -45,7 +45,7 @@ jobs:
         run: |
           & "$env:RUNNER_TEMP\Inno\ISCC.exe" "/DAppVersion=$env:TIM_VERSION" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive target/release/tim.exe "dist/TiM-$env:TIM_VERSION-Portable-x64.zip" -Force
+          Compress-Archive -Path target/release/tim.exe, LICENSE -DestinationPath "dist/TiM-$env:TIM_VERSION-Portable-x64.zip" -Force
 
       - name: Publish GitHub release
         env:
